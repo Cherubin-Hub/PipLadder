@@ -1,0 +1,119 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { fxStore, useFx } from "@/lib/client/store";
+import { PriceChart } from "./PriceChart";
+import { SignalCard } from "./SignalCard";
+import { StatusBar } from "./StatusBar";
+import { Watchlist } from "./Watchlist";
+import { WatchZones } from "./WatchZones";
+
+export function Dashboard() {
+  useEffect(() => fxStore.connect(), []);
+  const ready = useFx((s) => s.ready);
+  const pairs = useFx((s) => s.pairs);
+  const signals = useFx((s) => s.signals);
+  const clock = useFx((s) => s.status?.clock ?? 0);
+  const [pair, setPair] = useState<string | null>(null);
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const [scope, setScope] = useState<"all" | "pair">("all");
+
+  // Only signals that arrived live (not in the snapshot) get the one-time pulse.
+  const snapshotIds = useFx((s) => s.snapshotIds);
+
+  const selectedPair = pair && pairs.some((p) => p.pair === pair) ? pair : pairs[0]?.pair ?? null;
+  const zones = useMemo(() => pairs.find((p) => p.pair === selectedPair)?.zones ?? [], [pairs, selectedPair]);
+  const prices = useMemo(() => new Map(pairs.map((p) => [p.pair, p.price])), [pairs]);
+
+  const list = useMemo(() => {
+    const filtered = scope === "pair" ? signals.filter((s) => s.pair === selectedPair) : signals;
+    return [...filtered.filter((s) => s.active), ...filtered.filter((s) => !s.active)].slice(0, 40);
+  }, [signals, scope, selectedPair]);
+
+  const focus =
+    signals.find((s) => s.id === focusId && s.pair === selectedPair) ??
+    signals.find((s) => s.pair === selectedPair && s.active) ??
+    null;
+
+  const onSelect = useCallback(
+    (id: string) => {
+      const s = fxStore.get().signals.find((x) => x.id === id);
+      if (!s) return;
+      setPair(s.pair);
+      setFocusId(id);
+    },
+    [],
+  );
+
+  if (!ready) {
+    return <div className="flex flex-1 items-center justify-center text-muted">Connecting to the signal engine…</div>;
+  }
+
+  const activeCount = signals.filter((s) => s.active).length;
+
+  return (
+    <div className="flex flex-1 flex-col">
+      <StatusBar />
+      <div className="grid flex-1 grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)_380px]">
+        <aside className="border-b border-rule lg:border-b-0 lg:border-r">
+          <Watchlist selected={selectedPair ?? ""} onSelect={(p) => { setPair(p); setFocusId(null); }} />
+        </aside>
+
+        <section className="flex min-h-[420px] flex-col" aria-label={`${selectedPair} chart`}>
+          <div className="flex items-baseline gap-3 px-4 pb-1 pt-3">
+            <h1 className="text-lg font-semibold tracking-tight">{selectedPair}</h1>
+            {focus ? (
+              <span className="text-sm text-muted">
+                Showing levels for the {focus.active ? "open" : "selected"} {focus.direction === "BUY" ? "buy" : "sell"} signal
+              </span>
+            ) : (
+              <span className="text-sm text-muted">No open signal on this pair</span>
+            )}
+          </div>
+          <div className="flex-1">{selectedPair && <PriceChart pair={selectedPair} focus={focus} zones={zones} />}</div>
+        </section>
+
+        <aside className="flex max-h-[calc(100vh-120px)] flex-col border-t border-rule lg:border-l lg:border-t-0" aria-label="Watch zones and signals">
+          <WatchZones selectedPair={selectedPair} onSelect={(p) => { setPair(p); setFocusId(null); }} />
+          <div className="flex items-center gap-2 px-3 pb-2 pt-3">
+            <h2 className="font-semibold">Signals</h2>
+            <span className="text-xs text-muted">{activeCount} open</span>
+            <div className="ml-auto flex rounded border border-rule text-xs" role="group" aria-label="Show signals for">
+              {(["all", "pair"] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => setScope(v)}
+                  aria-pressed={scope === v}
+                  className={`px-2 py-1 ${scope === v ? "bg-raised text-text" : "text-muted"}`}
+                >
+                  {v === "all" ? "All pairs" : selectedPair}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-1 flex-col gap-2 overflow-y-auto px-3 pb-3">
+            {list.length === 0 ? (
+              <p className="rounded-md border border-dashed border-rule p-4 text-sm text-muted">
+                No signals yet. The engine checks every pair when a bar closes; each pair&apos;s last result shows in the watchlist.
+                Signals only fire inside the sessions you enabled in Settings.
+              </p>
+            ) : (
+              list.map((s) => (
+                <SignalCard
+                  key={s.id}
+                  signal={s}
+                  price={prices.get(s.pair) ?? null}
+                  selected={focus?.id === s.id}
+                  fresh={!snapshotIds.has(s.id) && s.active}
+                  now={clock}
+                  onSelect={onSelect}
+                />
+              ))
+            )}
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}

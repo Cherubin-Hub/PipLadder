@@ -1,0 +1,70 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { supabaseBrowser } from "@/lib/supabase/client";
+
+const AUTH = !!(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
+
+const LINKS = [
+  { href: "/", label: "Live" },
+  { href: "/history", label: "History" },
+  { href: "/settings", label: "Settings" },
+];
+
+/** Five-rung ladder mark: TP2, TP1, entry, SL with the entry rung in brass. */
+function Mark() {
+  return (
+    <svg width="18" height="20" viewBox="0 0 18 20" aria-hidden>
+      <rect x="0" y="1" width="18" height="2" fill="var(--color-long)" opacity="0.55" />
+      <rect x="0" y="6" width="18" height="2" fill="var(--color-long)" />
+      <rect x="0" y="11" width="18" height="2" fill="var(--color-brass)" />
+      <rect x="0" y="17" width="18" height="2" fill="var(--color-short)" />
+    </svg>
+  );
+}
+
+export function Nav() {
+  const path = usePathname();
+  const router = useRouter();
+  if (path === "/login") {
+    return (
+      <header className="flex items-center gap-6 border-b border-rule bg-panel px-4 py-2.5">
+        <span className="flex items-center gap-2 font-semibold tracking-tight"><Mark />Pip Ladder</span>
+      </header>
+    );
+  }
+  async function signOut() {
+    await supabaseBrowser().auth.signOut();
+    router.replace("/login");
+    router.refresh();
+  }
+  return (
+    <header className="flex items-center gap-6 border-b border-rule bg-panel px-4 py-2.5">
+      <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
+        <Mark />
+        Pip Ladder
+      </Link>
+      <nav className="flex gap-1 text-sm" aria-label="Main">
+        {LINKS.map((l) => {
+          const active = l.href === "/" ? path === "/" : path.startsWith(l.href);
+          return (
+            <Link
+              key={l.href}
+              href={l.href}
+              aria-current={active ? "page" : undefined}
+              className={`rounded px-3 py-1.5 ${active ? "bg-raised text-text" : "text-muted hover:text-text"}`}
+            >
+              {l.label}
+            </Link>
+          );
+        })}
+      </nav>
+      {AUTH && (
+        <button type="button" onClick={signOut} className="ml-auto rounded px-3 py-1.5 text-sm text-muted hover:text-text">
+          Sign out
+        </button>
+      )}
+    </header>
+  );
+}

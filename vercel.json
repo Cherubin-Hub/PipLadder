@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "app/api/cron/scan/route.ts": {
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    }
+  },
+  "schedules": {
+    "hourly-scan": {
+      "schedule": "2 * * * *",
+      "timezone": "UTC",
+      "function": "api/cron/scan"
+    }
+  }
+}

@@ -1,0 +1,52 @@
+"use client";
+
+import { formatPrice } from "@/lib/engine/pips";
+import { useFx } from "@/lib/client/store";
+
+interface Props {
+  selected: string;
+  onSelect(pair: string): void;
+}
+
+export function Watchlist({ selected, onSelect }: Props) {
+  const pairs = useFx((s) => s.pairs);
+  const signals = useFx((s) => s.signals);
+
+  return (
+    <nav aria-label="Watchlist" className="flex flex-col">
+      <h2 className="px-3 pb-1 pt-3 text-xs text-muted">Watchlist</h2>
+      <ul className="flex flex-row overflow-x-auto lg:flex-col">
+        {pairs.map((p) => {
+          const open = signals.find((s) => s.pair === p.pair && s.active);
+          const delta = p.price !== null && p.prevClose !== null ? p.price - p.prevClose : 0;
+          const isSel = p.pair === selected;
+          return (
+            <li key={p.pair} className="w-[210px] shrink-0 lg:w-auto">
+              <button
+                type="button"
+                onClick={() => onSelect(p.pair)}
+                aria-current={isSel ? "true" : undefined}
+                className={`flex w-full flex-col gap-0.5 border-l-2 px-3 py-2 text-left ${isSel ? "border-brass bg-raised" : "border-transparent hover:bg-raised/60"}`}
+              >
+                <span className="flex items-center gap-2">
+                  <span className="font-medium">{p.pair}</span>
+                  {open && (
+                    <span className={`rounded px-1.5 text-[11px] font-semibold text-ink ${open.direction === "BUY" ? "bg-long" : "bg-short"}`}>
+                      {open.direction === "BUY" ? "Buy" : "Sell"}
+                    </span>
+                  )}
+                  <span className={`price ml-auto text-sm ${delta > 0 ? "text-long" : delta < 0 ? "text-short" : ""}`}>
+                    {p.price !== null ? formatPrice(p.pair, p.price) : "–"}
+                  </span>
+                </span>
+                <span className="truncate text-[11px] text-muted" title={p.lastEval?.result}>
+                  {p.lastEval ? `Last bar: ${p.lastEval.result}` : "Waiting for the next bar close"}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
