@@ -21,34 +21,50 @@ const ZoneRow = memo(function ZoneRow({ z, price, tf, now, selected, onSelect }:
   const touched = price !== null && (buy ? price <= z.mid : price >= z.mid);
   const away = price !== null ? toPips(z.pair, Math.abs(price - z.mid)) : null;
   const f = (v: number) => formatPrice(z.pair, v);
+  const tfName = TF_LABEL[tf] ?? tf;
   return (
     <li>
       <button
         type="button"
         onClick={() => onSelect(z.pair)}
         aria-pressed={selected}
-        className={`block w-full rounded-md border px-2.5 py-2 text-left transition-colors ${selected ? "border-entry/60 bg-raised/60" : "border-rule hover:border-rule-strong"}`}
+        className={`block w-full rounded-md border border-l-[3px] px-3 py-2 text-left transition-colors ${buy ? "border-l-long" : "border-l-short"} ${selected ? "border-y-entry/60 border-r-entry/60 bg-raised/50" : "border-y-rule border-r-rule hover:border-y-rule-strong hover:border-r-rule-strong"}`}
       >
-        <div className="flex items-center gap-2 text-xs">
-          <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-px font-semibold ${buy ? "border-long/70 text-long" : "border-short/70 text-short"}`}>
+        <div className="flex items-center gap-2">
+          <span className={`inline-flex items-center gap-1 text-[13px] font-semibold ${buy ? "text-long" : "text-short"}`}>
             <DirectionArrow buy={buy} />
             {buy ? "Buy zone" : "Sell zone"}
           </span>
           <span className="text-sm font-semibold text-text">{z.pair}</span>
-          <span className="text-muted">{z.kind === "fvg" ? "fair value gap" : "order block"}</span>
-          <span className="ml-auto text-muted">{since(z.listedAt, now)}</span>
-        </div>
-        <div className="mt-1.5 flex items-baseline gap-2">
-          <span className="price text-[13px] text-text">{f(z.lo)} – {f(z.hi)}</span>
-          <span className={`ml-auto text-xs ${touched ? "text-entry" : "text-muted"}`}>
-            {touched ? "Price in zone now" : away !== null ? <><span className="price">{away.toFixed(1)}</span> pips away</> : null}
+          <span className={`ml-auto text-xs ${touched ? "font-medium text-entry" : "text-muted"}`}>
+            {touched ? "Price in zone" : away !== null ? <><span className="price">{away.toFixed(1)}</span> pips away</> : null}
           </span>
         </div>
-        <p className="mt-1 text-xs leading-relaxed text-body">
+
+        <p className="price mt-1 text-base font-medium text-text">
+          {f(z.lo)} <span className="text-muted">–</span> {f(z.hi)}
+        </p>
+
+        <dl className="mt-1.5 grid grid-cols-3 gap-2 text-xs">
+          <div>
+            <dt className="text-muted">{touched ? "Touched" : "Touch"}</dt>
+            <dd className="price text-[13px] text-body">{f(z.mid)}</dd>
+          </div>
+          <div>
+            <dt className="text-muted">Close {buy ? "above" : "below"}</dt>
+            <dd className="price text-[13px] text-body">{f(z.closeBeyond)}</dd>
+          </div>
+          <div>
+            <dt className="text-muted">Stop near</dt>
+            <dd className="price text-[13px] text-body">{f(z.stopIfTriggered)}</dd>
+          </div>
+        </dl>
+
+        <p className="mt-1.5 text-[11px] text-muted">
           {touched
-            ? `Decided when this ${TF_LABEL[tf] ?? tf} candle closes: a ${buy ? "buy" : "sell"} signal if it closes ${buy ? "above" : "below"} ${f(z.closeBeyond)}.`
-            : `A ${buy ? "buy" : "sell"} signal fires if a ${TF_LABEL[tf] ?? tf} candle reaches ${f(z.mid)} and closes ${buy ? "above" : "below"} ${f(z.closeBeyond)}.`}{" "}
-          Stop would be near <span className="price">{f(z.stopIfTriggered)}</span>.
+            ? `Decided when this ${tfName} candle closes.`
+            : `Fires if a ${tfName} candle touches the zone and closes ${buy ? "above" : "below"} the line.`}{" "}
+          {z.kind === "fvg" ? "Fair value gap" : "Order block"}, {since(z.listedAt, now)}.
         </p>
       </button>
     </li>
