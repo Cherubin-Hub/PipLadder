@@ -230,9 +230,12 @@ export function SettingsForm() {
           <Field label="Credits per day" help="Free plan: 800">
             <NumberInput int min={10} value={s.creditsPerDay} onChange={(n) => patch({ creditsPerDay: n })} />
           </Field>
-          <Field label="Demo speed (seconds per bar)" help="Only used by the demo feed">
-            <NumberInput int min={2} max={120} value={s.demoBarSeconds} onChange={(n) => patch({ demoBarSeconds: n })} />
-          </Field>
+          {/* Only matters when the demo feed is (or may be) in use. */}
+          {(s.dataSource === "demo" || (s.dataSource === "auto" && !meta.hasTwelveDataKey)) && (
+            <Field label="Demo speed (seconds per bar)" help="How fast the demo feed draws a new bar">
+              <NumberInput int min={2} max={120} value={s.demoBarSeconds} onChange={(n) => patch({ demoBarSeconds: n })} />
+            </Field>
+          )}
         </div>
       </Section>
 
@@ -248,21 +251,23 @@ export function SettingsForm() {
           Ask an AI model to explain new signals
         </label>
         <div className="mt-4 grid gap-4 sm:grid-cols-3">
-          <Field
-            label="Provider"
-            help={meta.hosted ? "Keys are Vercel environment variables; redeploy after adding one" : "Keys go in .env.local; restart the dev server after adding one"}
-          >
-            <select
-              className={input}
-              value={s.aiProvider}
-              disabled={!s.aiNotes}
-              onChange={(e) => patch({ aiProvider: e.target.value as Settings["aiProvider"] })}
+          <div className="sm:col-span-2">
+            <Field
+              label="Provider"
+              help={meta.hosted ? "Keys are Vercel environment variables; redeploy after adding one" : "Keys go in .env.local; restart the dev server after adding one"}
             >
-              <option value="auto">Auto: Claude if its key is set, else Gemini</option>
-              <option value="claude">Claude (Anthropic)</option>
-              <option value="gemini">Gemini (Google)</option>
-            </select>
-          </Field>
+              <select
+                className={input}
+                value={s.aiProvider}
+                disabled={!s.aiNotes}
+                onChange={(e) => patch({ aiProvider: e.target.value as Settings["aiProvider"] })}
+              >
+                <option value="auto">Auto (Claude if its key is set, else Gemini)</option>
+                <option value="claude">Claude (Anthropic)</option>
+                <option value="gemini">Gemini (Google)</option>
+              </select>
+            </Field>
+          </div>
         </div>
       </Section>
 
