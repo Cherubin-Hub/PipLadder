@@ -61,6 +61,30 @@ textarea {
   caret-color: var(--color-entry);
 }
 
+/* Loading placeholders: one light band sweeps across every block in step (fixed attachment),
+   so the page reads as loading even when the blocks are large and dark. */
+.skeleton {
+  background-color: var(--color-raised);
+  background-image: linear-gradient(100deg, transparent 42%, rgb(148 163 184 / 0.16) 50%, transparent 58%);
+  background-size: 200vw 100%;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+  animation: skeleton-shimmer 1.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+@keyframes skeleton-shimmer {
+  from {
+    background-position: -150vw 0;
+  }
+  to {
+    background-position: 50vw 0;
+  }
+}
+@keyframes skeleton-fade {
+  50% {
+    opacity: 0.45;
+  }
+}
+
 .skip-link {
   position: absolute;
   left: 0.5rem;
@@ -101,6 +125,14 @@ body {
   *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* With reduced motion, loading placeholders still say "loading" by fading in place, without movement. */
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    background-image: none;
+    animation: skeleton-fade 2s ease-in-out infinite !important;
   }
 }
 
