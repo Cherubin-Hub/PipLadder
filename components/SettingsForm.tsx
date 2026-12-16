@@ -1,9 +1,9 @@
 "use client";
 
 import { SettingsSkeleton } from "./LoadingSkeletons";
-import { RecommendedSetups } from "./RecommendedSetups";
+import Link from "next/link";
 import { useEffect, useId, useState } from "react";
-import { applyPreset } from "@/lib/engine/presets";
+import { PRESETS, presetMatches } from "@/lib/engine/presets";
 import type { ParamField } from "@/lib/engine/strategies";
 import type { SessionName, Settings, StrategyId } from "@/lib/engine/schema";
 import { TIMEFRAMES } from "@/lib/engine/types";
@@ -42,7 +42,7 @@ export function SettingsForm() {
   const [saved, setSaved] = useState<Settings | null>(null);
   const [meta, setMeta] = useState<Meta | null>(null);
   const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState<{ kind: "ok" | "info" | "error"; text: string } | null>(null);
+  const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
   const [loadTry, setLoadTry] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -115,6 +115,7 @@ export function SettingsForm() {
 
   const active = meta.strategies.find((x) => x.id === s.strategy)!;
   const dirty = saved !== null && stableKey(s) !== stableKey(saved);
+  const savedSetup = saved ? PRESETS.find((p) => presetMatches(p, saved)) : undefined;
 
   return (
     <form onSubmit={save} className="mx-auto w-full max-w-4xl px-3 py-6 sm:px-4">
@@ -122,22 +123,20 @@ export function SettingsForm() {
       <p className="mt-1 max-w-[70ch] text-sm text-muted">
         Choose how signals are found and how much risk each one may carry. Saving restarts the engine with the new rules; past signals stay in History.
       </p>
-
-      {/* Recommended setups */}
-      <Section
-        title="Recommended setups"
-        note="Starting points based on common practice in trading guides, tested on real prices. Choosing one fills in Strategy, Risk rules, Trading sessions and Timeframe below; your pairs, price data and AI settings stay as they are. Nothing changes until you save."
-      >
-        <RecommendedSetups
-          form={s}
-          saved={saved}
-          strategyName={(id) => meta.strategies.find((x) => x.id === id)?.name ?? id}
-          onApply={(p) => {
-            setS(applyPreset(s, p));
-            setMsg({ kind: "info", text: `${p.name} is filled in below. Nothing has changed yet: save to restart the engine with it.` });
-          }}
-        />
-      </Section>
+      <p className="mt-2 max-w-[70ch] text-sm text-muted">
+        {savedSetup ? (
+          <>
+            Saved setup: <span className="text-text">{savedSetup.name}</span>.{" "}
+          </>
+        ) : (
+          <>Saved settings: your own, not one of the recommended setups. </>
+        )}
+        To switch to a tested setup in one click, open{" "}
+        <Link href="/setups" className="text-text underline underline-offset-2 hover:text-entry">
+          Setups
+        </Link>
+        .
+      </p>
 
       {/* Strategy */}
       <Section title="Strategy" note="Only the selected strategy scans the market. Each keeps its own parameters.">
@@ -301,7 +300,7 @@ export function SettingsForm() {
         {msg ? (
           <p
             role={msg.kind === "error" ? "alert" : "status"}
-            className={`text-sm ${msg.kind === "error" ? "text-short" : msg.kind === "ok" ? "text-long" : "text-body"}`}
+            className={`text-sm ${msg.kind === "error" ? "text-short" : "text-long"}`}
           >
             {msg.text}
           </p>

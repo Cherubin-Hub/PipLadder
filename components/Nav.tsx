@@ -9,6 +9,7 @@ const AUTH = !!(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_
 const LINKS = [
   { href: "/", label: "Live" },
   { href: "/history", label: "History" },
+  { href: "/setups", label: "Setups" },
   { href: "/settings", label: "Settings" },
 ];
 
@@ -40,12 +41,12 @@ export function Nav() {
     router.refresh();
   }
   return (
-    <header className="flex items-center gap-2 border-b border-rule bg-panel px-3 py-2 sm:gap-6 sm:px-4">
+    <header className="flex items-center gap-1 border-b border-rule bg-panel px-3 py-2 min-[360px]:gap-2 sm:gap-6 sm:px-4">
       <Link href="/" aria-label="Pip Ladder home" className="flex min-h-10 shrink-0 items-center gap-2 whitespace-nowrap font-semibold tracking-tight">
         <Mark />
         <span className="hidden sm:inline">Pip Ladder</span>
       </Link>
-      <nav className="flex gap-1 text-sm" aria-label="Main">
+      <nav className="flex gap-0.5 text-sm min-[360px]:gap-1" aria-label="Main">
         {LINKS.map((l) => {
           const active = l.href === "/" ? path === "/" : path.startsWith(l.href);
           return (
@@ -53,7 +54,7 @@ export function Nav() {
               key={l.href}
               href={l.href}
               aria-current={active ? "page" : undefined}
-              className={`flex min-h-10 items-center rounded px-2 sm:px-3 ${active ? "bg-raised text-text" : "text-muted hover:text-text"}`}
+              className={`flex min-h-10 items-center rounded px-1.5 min-[360px]:px-2 sm:px-3 ${active ? "bg-raised text-text" : "text-muted hover:text-text"}`}
             >
               {l.label}
             </Link>
@@ -61,8 +62,19 @@ export function Nav() {
         })}
       </nav>
       {AUTH && (
-        <button type="button" onClick={signOut} className="ml-auto min-h-10 shrink-0 whitespace-nowrap rounded px-2 text-sm text-muted hover:text-text sm:px-3">
-          Sign out
+        <button
+          type="button"
+          onClick={signOut}
+          aria-label="Sign out"
+          className="ml-auto flex min-h-10 min-w-10 shrink-0 items-center justify-center whitespace-nowrap rounded px-2 text-sm text-muted hover:text-text sm:px-3"
+        >
+          {/* Phones: icon only, so four links fit at 320px. */}
+          <svg className="sm:hidden" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M7 3H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" />
+            <path d="M11 12.5 14.5 9 11 5.5" />
+            <path d="M14.5 9H7" />
+          </svg>
+          <span className="hidden sm:inline">Sign out</span>
         </button>
       )}
     </header>

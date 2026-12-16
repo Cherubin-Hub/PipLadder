@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPreset, PRESETS, presetById, presetMatches } from "@/lib/engine/presets";
+import { applyPreset, PRESETS, presetById, presetMatches, type Preset } from "@/lib/engine/presets";
 import { DEFAULT_SETTINGS, SettingsSchema, type Settings } from "@/lib/engine/schema";
 
 describe("recommended setups", () => {
@@ -12,6 +12,10 @@ describe("recommended setups", () => {
       // A minimum above TP1 would reject every signal.
       expect(p.risk.minRR, p.id).toBeLessThanOrEqual(p.risk.rr1);
       expect(p.sessions.length, p.id).toBeGreaterThan(0);
+      // Changes must name real parameters of the strategy, or they would be silently dropped.
+      for (const k of Object.keys(p.params ?? {})) expect(Object.keys(DEFAULT_SETTINGS.params[p.strategy]), `${p.id}.${k}`).toContain(k);
+      // The server refuses a fast EMA that is not shorter than the slow one.
+      if (p.strategy === "ema-rsi") expect(s.params["ema-rsi"].fast, p.id).toBeLessThan(s.params["ema-rsi"].slow);
     }
   });
 
@@ -54,6 +58,25 @@ describe("recommended setups", () => {
     expect(presetMatches(p, { ...s, timeframe: "4h" })).toBe(false);
     // Order of sessions does not matter.
     expect(presetMatches(p, { ...s, sessions: ["newyork", "london"] })).toBe(true);
+  });
+
+  it("applies a preset's own parameters and weekend rule, keeping the user's pairs", () => {
+    const p: Preset = {
+      ...presetById("classic")!,
+      id: "test",
+      params: { swingStrength: 4 },
+      blockWeekend: false,
+    };
+    const mine: Settings = { ...DEFAULT_SETTINGS, pairs: ["EUR/USD", "GBP/USD"] };
+    const s = applyPreset(mine, p);
+    expect(s.pairs).toEqual(["EUR/USD", "GBP/USD"]);
+    expect(s.params.smc.swingStrength).toBe(4);
+    expect(s.params.smc.bosWindow).toBe(DEFAULT_SETTINGS.params.smc.bosWindow);
+    expect(s.blockWeekend).toBe(false);
+    expect(presetMatches(p, s)).toBe(true);
+    expect(presetMatches(p, { ...s, pairs: ["USD/JPY"] })).toBe(true);
+    expect(presetMatches(p, { ...s, blockWeekend: true })).toBe(false);
+    expect(presetMatches(p, { ...s, params: { ...s.params, smc: { ...s.params.smc, swingStrength: 3 } } })).toBe(false);
   });
 
   it("the app's defaults are the Classic setup", () => {

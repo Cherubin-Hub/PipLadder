@@ -2,8 +2,9 @@ import { DEFAULT_SETTINGS, type RiskSettings, type SessionName, type Settings, t
 import type { Timeframe } from "./types";
 
 /**
- * Recommended setups shown on the Settings page. Each one sets the strategy (with its default
- * parameters), timeframe, sessions and risk rules; pairs, price data and AI settings are left
+ * Recommended setups shown on the Setups page, where choosing one saves it straight away. Each
+ * one sets the strategy (with its default parameters plus any listed changes), timeframe,
+ * sessions, weekend rule and risk rules. Pairs, price data, credits and AI settings are left
  * alone. The shapes follow common practice in trading guides (stop beyond the structure with an
  * ATR buffer, targets at fixed multiples of the risk, London/New York hours for intraday, 4-hour
  * candles for swing trades). The numbers come from `npm run backtest:settings -- --preset=<id>`
@@ -24,9 +25,19 @@ export interface PresetBacktest {
   halves: [number, number];
 }
 
+export type PresetStyle = "intraday" | "swing" | "position";
+
+export const STYLE_NAME: Record<PresetStyle, string> = {
+  intraday: "Intraday",
+  swing: "Swing",
+  position: "Position",
+};
+
 export interface Preset {
   id: string;
   name: string;
+  /** How long trades usually last: hours (intraday), days (swing) or weeks (position). */
+  style: PresetStyle;
   /** One line: what the setup is. */
   summary: string;
   /** Why it is shaped this way and what it gives up. */
@@ -35,16 +46,22 @@ export interface Preset {
   strategy: StrategyId;
   timeframe: Timeframe;
   sessions: SessionName[];
+  /** Defaults to true: no signals from Friday 21:00 to Sunday 21:00 UTC. */
+  blockWeekend?: boolean;
+  /** Changes from the strategy's default parameters, if any. */
+  params?: Record<string, number | boolean>;
   risk: RiskSettings;
   backtest: PresetBacktest;
 }
 
 const CLOSE_TO_STRUCTURE: RiskSettings = { atrPeriod: 14, atrBuffer: 1, rr1: 1.5, rr2: 2.5, minRR: 1.5, maxSpreadPctOfRisk: 10, expiryBars: 48 };
 const CLASSIC: RiskSettings = { atrPeriod: 14, atrBuffer: 1.5, rr1: 2, rr2: 3, minRR: 2, maxSpreadPctOfRisk: 10, expiryBars: 48 };
+const ALL_SESSIONS: SessionName[] = ["asia", "london", "newyork", "overlap"];
 
 export const PRESETS: Preset[] = [
   {
     id: "balanced",
+    style: "intraday",
     name: "Balanced intraday",
     summary: "Smart Money on 1-hour candles with a tighter stop and nearer targets.",
     why:
@@ -58,6 +75,7 @@ export const PRESETS: Preset[] = [
   },
   {
     id: "classic",
+    style: "intraday",
     name: "Classic Smart Money",
     summary: "The app's default: the textbook Smart Money rules on 1-hour candles.",
     why:
@@ -71,6 +89,7 @@ export const PRESETS: Preset[] = [
   },
   {
     id: "peak-hours",
+    style: "intraday",
     name: "Peak hours only",
     summary: "Balanced intraday, limited to the London and New York overlap.",
     why:
@@ -83,7 +102,50 @@ export const PRESETS: Preset[] = [
     backtest: { period: "Oct 2025 to Dec 2026", trades: 226, winRate: 0.44, avgR: 0.24, maxDrawdownR: 15.1, halves: [0.2, 0.29] },
   },
   {
+    id: "around-the-clock",
+    style: "intraday",
+    name: "Around the clock",
+    summary: "Balanced intraday with the Asia session added.",
+    why:
+      "Same stop and targets as Balanced, but signals also come during Asian hours, when gold and the yen are active. About a quarter more signals than Balanced; in the test the Asia hours alone were positive but less steady than London and New York.",
+    bestFor: "Getting signals at any time of day, not only in the European and American afternoon.",
+    strategy: "smc",
+    timeframe: "1h",
+    sessions: ["asia", "london", "newyork"],
+    risk: CLOSE_TO_STRUCTURE,
+    backtest: { period: "Oct 2025 to Dec 2026", trades: 877, winRate: 0.44, avgR: 0.27, maxDrawdownR: 14.8, halves: [0.29, 0.24] },
+  },
+  {
+    id: "london-only",
+    style: "intraday",
+    name: "London session",
+    summary: "Balanced intraday, limited to London hours.",
+    why:
+      "London is the busiest session of the day, and many breaks of structure start at its open. Fewer signals than Balanced at a similar average per trade, but signals bunch together, so losing runs went deeper in the test.",
+    bestFor: "Trading the European morning and afternoon only.",
+    strategy: "smc",
+    timeframe: "1h",
+    sessions: ["london"],
+    risk: CLOSE_TO_STRUCTURE,
+    backtest: { period: "Oct 2025 to Dec 2026", trades: 511, winRate: 0.44, avgR: 0.27, maxDrawdownR: 20.7, halves: [0.3, 0.23] },
+  },
+  {
+    id: "runner",
+    style: "intraday",
+    name: "Let it run",
+    summary: "Classic Smart Money with a far second target and more time to reach it.",
+    why:
+      "Take part of the trade at TP1 (2× the risk), then let the rest run to 4× the risk, the usual partial-profit approach. A trade may stay open up to 72 candles (3 days); with the default 48 the far target is often not reached in time. Fewer trades win, but the winners are bigger.",
+    bestFor: "Holding trades overnight and accepting fewer, larger wins.",
+    strategy: "smc",
+    timeframe: "1h",
+    sessions: ["london", "newyork"],
+    risk: { ...CLASSIC, rr2: 4, expiryBars: 72 },
+    backtest: { period: "Oct 2025 to Dec 2026", trades: 603, winRate: 0.38, avgR: 0.21, maxDrawdownR: 17.8, halves: [0.24, 0.18] },
+  },
+  {
     id: "swing",
+    style: "swing",
     name: "Swing on 4-hour",
     summary: "Support and resistance breakouts and retests on 4-hour candles.",
     why:
@@ -91,38 +153,87 @@ export const PRESETS: Preset[] = [
     bestFor: "Checking a few times a day instead of every hour.",
     strategy: "sr",
     timeframe: "4h",
-    sessions: ["asia", "london", "newyork", "overlap"],
+    sessions: ALL_SESSIONS,
     risk: CLOSE_TO_STRUCTURE,
     backtest: { period: "May 2024 to Dec 2026", trades: 1411, winRate: 0.41, avgR: 0.2, maxDrawdownR: 14.2, halves: [0.18, 0.21] },
+  },
+  {
+    id: "smart-money-swing",
+    style: "swing",
+    name: "Smart Money swing",
+    summary: "Smart Money order blocks and gaps on 4-hour candles.",
+    why:
+      "The same rules as the intraday setups, applied to bigger moves: a stop 1 ATR past the zone, TP1 at 1.5× and TP2 at 3× the risk, every session on. In the test EUR/USD did best and gold only broke even, and the second half was weaker than the first.",
+    bestFor: "Smart Money traders who check a few times a day and keep trades for days.",
+    strategy: "smc",
+    timeframe: "4h",
+    sessions: ALL_SESSIONS,
+    risk: { ...CLOSE_TO_STRUCTURE, rr2: 3 },
+    backtest: { period: "May 2024 to Dec 2026", trades: 479, winRate: 0.4, avgR: 0.2, maxDrawdownR: 14.2, halves: [0.27, 0.16] },
+  },
+  {
+    id: "trend-swing",
+    style: "swing",
+    name: "Trend swing",
+    summary: "EMA 12/26 trend with RSI pullbacks on 4-hour candles.",
+    why:
+      "Enters in the direction of the 12 and 26 EMA trend (the pair behind MACD) when RSI pulls back to 50, with a stop 1 ATR away and targets at 1.5× and 2.5× the risk. About half the trades won and it had the shallowest losing run of all the setups; USD/JPY only broke even. Trend rules lose in sideways markets.",
+    bestFor: "Following clear trends a few times a day.",
+    strategy: "ema-rsi",
+    timeframe: "4h",
+    sessions: ALL_SESSIONS,
+    params: { fast: 12, slow: 26 },
+    risk: CLOSE_TO_STRUCTURE,
+    backtest: { period: "May 2024 to Dec 2026", trades: 390, winRate: 0.49, avgR: 0.19, maxDrawdownR: 7.3, halves: [0.18, 0.19] },
+  },
+  {
+    id: "daily-trend",
+    style: "position",
+    name: "Daily trend",
+    summary: "EMA 20/50 trend with RSI pullbacks on daily candles.",
+    why:
+      "The slowest setup: one candle a day, a trade may stay open up to 48 days, and weekend candles count because the daily candle closes at midnight UTC. Tested over 18 years. It was barely positive from 2009 to 2017 and better since, and EUR/USD only broke even, so expect long flat stretches.",
+    bestFor: "Checking once a day and holding for weeks.",
+    strategy: "ema-rsi",
+    timeframe: "1day",
+    sessions: ALL_SESSIONS,
+    blockWeekend: false,
+    risk: CLOSE_TO_STRUCTURE,
+    backtest: { period: "Dec 2008 to Dec 2026", trades: 278, winRate: 0.49, avgR: 0.12, maxDrawdownR: 11.8, halves: [0.04, 0.22] },
   },
 ];
 
 export const presetById = (id: string): Preset | undefined => PRESETS.find((p) => p.id === id);
 
-/** The settings with a preset filled in. Pairs, price data, AI and credit settings are kept. */
+/** The strategy parameters a preset uses: the strategy's defaults plus the preset's changes. */
+export function presetParams(p: Preset): Record<string, number | boolean> {
+  return { ...(DEFAULT_SETTINGS.params[p.strategy] as Record<string, number | boolean>), ...p.params };
+}
+
+/** The settings with a preset applied. Pairs, price data, credits and AI settings are kept. */
 export function applyPreset(s: Settings, p: Preset): Settings {
   return {
     ...s,
     strategy: p.strategy,
     timeframe: p.timeframe,
     sessions: [...p.sessions],
-    blockWeekend: true,
+    blockWeekend: p.blockWeekend ?? true,
     risk: { ...p.risk },
-    params: { ...s.params, [p.strategy]: { ...DEFAULT_SETTINGS.params[p.strategy] } },
-  };
+    params: { ...s.params, [p.strategy]: presetParams(p) },
+  } as Settings;
 }
 
-/** True when the settings use exactly this preset (pairs and other settings are ignored). */
+/** True when the settings use exactly this preset (pairs do not count). */
 export function presetMatches(p: Preset, s: Settings): boolean {
   const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x));
   const params = s.params[p.strategy] as Record<string, unknown>;
-  const defaults = DEFAULT_SETTINGS.params[p.strategy] as Record<string, unknown>;
+  const want = presetParams(p);
   return (
     s.strategy === p.strategy &&
     s.timeframe === p.timeframe &&
-    s.blockWeekend &&
+    s.blockWeekend === (p.blockWeekend ?? true) &&
     sameSet(s.sessions, p.sessions) &&
     (Object.keys(p.risk) as (keyof RiskSettings)[]).every((k) => s.risk[k] === p.risk[k]) &&
-    Object.keys(defaults).every((k) => params[k] === defaults[k])
+    Object.keys(want).every((k) => params[k] === want[k])
   );
 }

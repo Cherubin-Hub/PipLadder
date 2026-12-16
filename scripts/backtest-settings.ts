@@ -5,10 +5,10 @@
  *
  *   npm run backtest:settings -- --buffer=1 --rr1=1.5 --rr2=2.5 --minrr=1.5
  *   npm run backtest:settings -- --strategy=sr --tf=4h --sessions=asia,london,newyork
- *   npm run backtest:settings -- --preset=balanced     # a recommended setup from Settings
+ *   npm run backtest:settings -- --preset=balanced     # a recommended setup from the Setups page
  *
  * Options (leave any out to keep the default; with --preset, the preset is the starting point):
- *   --preset=balanced|classic|peak-hours|swing
+ *   --preset=<id>   one of the ids in lib/engine/presets.ts (e.g. balanced, swing, daily-trend)
  *   --strategy=smc|sr|ema-rsi   --tf=15min|1h|4h|1day   --pairs=EUR/USD,XAU/USD
  *   --sessions=asia,london,newyork,overlap   --weekend=on|off
  *   --atr=14  --buffer=1.5  --rr1=2  --rr2=3  --minrr=2  --spread=10  --expire=48
@@ -181,6 +181,7 @@ function summary(run: Run, split: number) {
 }
 
 function changes(s: Settings): string[] {
+  const shared = s.timeframe === "1day" ? /^(strategy|timeframe|pairs|sessions|blockWeekend):/ : /^(strategy|timeframe|pairs):/;
   const out: string[] = [];
   const walk = (a: unknown, b: unknown, p: string) => {
     if (a && typeof a === "object" && !Array.isArray(a)) {
@@ -188,14 +189,22 @@ function changes(s: Settings): string[] {
     } else if (JSON.stringify(a) !== JSON.stringify(b)) out.push(`${p}: ${JSON.stringify(b)} -> ${JSON.stringify(a)}`);
   };
   walk(s, DEFAULT_SETTINGS, "");
-  // Strategy, timeframe and pairs are shared by both rows, so they are not "changes".
-  return out.filter((c) => !/^(strategy|timeframe|pairs):/.test(c) && (!c.startsWith("params.") || c.startsWith(`params.${s.strategy}.`)));
+  // Settings shared by both rows are not "changes".
+  return out.filter((c) => !shared.test(c) && (!c.startsWith("params.") || c.startsWith(`params.${s.strategy}.`)));
 }
 
 function main() {
   const mine = buildSettings();
-  // The defaults, on the same strategy, timeframe and pairs, so only the parameters differ.
-  const base: Settings = { ...structuredClone(DEFAULT_SETTINGS), strategy: mine.strategy, timeframe: mine.timeframe, pairs: mine.pairs };
+  // The defaults, on the same strategy, timeframe and pairs, so only the parameters differ. Daily
+  // candles close at 00:00 UTC, outside the default London/New York hours, so for 1day the
+  // defaults also take your hours and weekend rule (otherwise they could never trade).
+  const base: Settings = {
+    ...structuredClone(DEFAULT_SETTINGS),
+    strategy: mine.strategy,
+    timeframe: mine.timeframe,
+    pairs: mine.pairs,
+    ...(mine.timeframe === "1day" ? { sessions: mine.sessions, blockWeekend: mine.blockWeekend } : {}),
+  };
   const data = new Map(mine.pairs.map((p) => [p, history(p, mine.timeframe)] as const));
   const spans = [...data.values()].filter((c) => c.length > 300);
   if (!spans.length) fail("Not enough cached history (need more than 300 bars per pair).");
