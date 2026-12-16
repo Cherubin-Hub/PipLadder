@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { ParamField } from "@/lib/engine/strategies";
 import type { SessionName, Settings, StrategyId } from "@/lib/engine/schema";
 import { TIMEFRAMES } from "@/lib/engine/types";
@@ -11,6 +11,7 @@ interface Meta {
   hasTwelveDataKey: boolean;
   hasAnthropicKey: boolean;
   hasGeminiKey: boolean;
+  hosted?: boolean;
 }
 
 const SESSION_LABEL: Record<SessionName, string> = {
@@ -38,18 +39,46 @@ export function SettingsForm() {
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
+  const [loadTry, setLoadTry] = useState(0);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   useEffect(() => {
     fetch("/api/settings")
-      .then((r) => r.json())
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`The server returned an error (HTTP ${r.status}).`))))
       .then((j) => {
         setS(j.settings);
         setMeta(j.meta);
+        setLoadError(null);
       })
-      .catch((e) => setMsg({ kind: "error", text: `Could not load settings: ${e.message}` }));
-  }, []);
+      .catch((e: Error) => setLoadError(e.message === "Failed to fetch" ? "Could not reach the server. Check your connection." : e.message));
+  }, [loadTry]);
 
-  if (!s || !meta) return <p className="p-6 text-muted">{msg?.text ?? "Loading settings…"}</p>;
+  if (!s || !meta) {
+    return (
+      <div className="mx-auto w-full max-w-4xl px-4 py-6">
+        <h1 className="text-xl font-semibold tracking-tight">Settings</h1>
+        {loadError ? (
+          <div role="alert" className="mt-4 max-w-md rounded-md border border-short/60 bg-panel p-4">
+            <p className="text-sm text-body">Settings could not be loaded. {loadError}</p>
+            <button
+              type="button"
+              onClick={() => {
+                setLoadError(null);
+                setLoadTry((n) => n + 1);
+              }}
+              className="mt-3 min-h-10 rounded border border-rule px-3 text-sm hover:border-rule-strong"
+            >
+              Try again
+            </button>
+          </div>
+        ) : (
+          <p role="status" className="mt-4 text-muted">Loading settings…</p>
+        )}
+      </div>
+    );
+  }
 
+  const loadedMeta = meta;
   const patch = (p: Partial<Settings>) => {
     setS({ ...s, ...p });
     setMsg(null);
@@ -65,8 +94,8 @@ export function SettingsForm() {
       const r = await fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(s) });
       const j = await r.json();
       if (!r.ok) {
-        const issue = j.issues?.[0];
-        throw new Error(issue ? `${issue.path.join(".")}: ${issue.message}` : j.error);
+        const issue = j.issues?.[0] as { path: (string | number)[]; message: string } | undefined;
+        throw new Error(issue ? `${fieldName(issue.path, loadedMeta)}: ${issue.message}` : j.error);
       }
       setS(j.settings);
       setMsg({ kind: "ok", text: "Settings saved. The engine restarted and is reloading market data." });
@@ -92,7 +121,7 @@ export function SettingsForm() {
           {meta.strategies.map((st) => {
             const on = st.id === s.strategy;
             return (
-              <label key={st.id} className={`cursor-pointer rounded-md border p-3 ${on ? "border-entry bg-raised" : "border-rule hover:border-rule-strong"}`}>
+              <label key={st.id} className={`cursor-pointer rounded-md border p-3 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-entry ${on ? "border-entry bg-raised" : "border-rule hover:border-rule-strong"}`}>
                 <input type="radio" name="strategy" className="sr-only" checked={on} onChange={() => patch({ strategy: st.id })} />
                 <span className="block font-medium">{st.name}</span>
                 <span className="mt-1 block text-xs leading-relaxed text-muted">{st.summary}</span>
@@ -110,15 +139,7 @@ export function SettingsForm() {
               </label>
             ) : (
               <Field key={f.key} label={f.label} help={f.help}>
-                <input
-                  type="number"
-                  className={input}
-                  value={Number(v)}
-                  min={f.min}
-                  max={f.max}
-                  step={f.step ?? 1}
-                  onChange={(e) => setParam(active.id, f.key, f.type === "int" ? parseInt(e.target.value || "0", 10) : parseFloat(e.target.value || "0"))}
-                />
+                <NumberInput value={Number(v)} min={f.min} max={f.max} step={f.step ?? 1} int={f.type === "int"} onChange={(n) => setParam(active.id, f.key, n)} />
               </Field>
             );
           })}
@@ -130,15 +151,7 @@ export function SettingsForm() {
         <div className="grid gap-4 sm:grid-cols-3">
           {RISK_FIELDS.map((f) => (
             <Field key={f.key} label={f.label} help={f.help}>
-              <input
-                type="number"
-                className={input}
-                value={s.risk[f.key]}
-                min={f.min}
-                max={f.max}
-                step={f.step}
-                onChange={(e) => patch({ risk: { ...s.risk, [f.key]: Number(e.target.value) } })}
-              />
+              <NumberInput value={s.risk[f.key]} min={f.min} max={f.max} step={f.step} onChange={(n) => patch({ risk: { ...s.risk, [f.key]: n } })} />
             </Field>
           ))}
         </div>
@@ -197,7 +210,9 @@ export function SettingsForm() {
         note={
           meta.hasTwelveDataKey
             ? "A Twelve Data key is set on the server."
-            : "No Twelve Data key found. Add TWELVEDATA_API_KEY to .env.local and restart the dev server to use live prices."
+            : meta.hosted
+              ? "No Twelve Data key found. Add TWELVEDATA_API_KEY to the Vercel project's environment variables and redeploy to use live prices."
+              : "No Twelve Data key found. Add TWELVEDATA_API_KEY to .env.local and restart the dev server to use live prices."
         }
       >
         <div className="grid gap-4 sm:grid-cols-3">
@@ -209,13 +224,13 @@ export function SettingsForm() {
             </select>
           </Field>
           <Field label="Credits per minute" help="Free plan: 8">
-            <input type="number" className={input} min={1} value={s.creditsPerMinute} onChange={(e) => patch({ creditsPerMinute: Number(e.target.value) })} />
+            <NumberInput int min={1} value={s.creditsPerMinute} onChange={(n) => patch({ creditsPerMinute: n })} />
           </Field>
           <Field label="Credits per day" help="Free plan: 800">
-            <input type="number" className={input} min={10} value={s.creditsPerDay} onChange={(e) => patch({ creditsPerDay: Number(e.target.value) })} />
+            <NumberInput int min={10} value={s.creditsPerDay} onChange={(n) => patch({ creditsPerDay: n })} />
           </Field>
           <Field label="Demo speed (seconds per bar)" help="Only used by the demo feed">
-            <input type="number" className={input} min={2} max={120} value={s.demoBarSeconds} onChange={(e) => patch({ demoBarSeconds: Number(e.target.value) })} />
+            <NumberInput int min={2} max={120} value={s.demoBarSeconds} onChange={(n) => patch({ demoBarSeconds: n })} />
           </Field>
         </div>
       </Section>
@@ -232,7 +247,10 @@ export function SettingsForm() {
           Ask an AI model to explain new signals
         </label>
         <div className="mt-4 grid gap-4 sm:grid-cols-3">
-          <Field label="Provider" help="Keys go in .env.local; restart the dev server after adding one">
+          <Field
+            label="Provider"
+            help={meta.hosted ? "Keys are Vercel environment variables; redeploy after adding one" : "Keys go in .env.local; restart the dev server after adding one"}
+          >
             <select
               className={input}
               value={s.aiProvider}
@@ -278,5 +296,85 @@ function Field({ label, help, children }: { label: string; help?: string; childr
       {children}
       {help && <span className="text-[11px] text-muted">{help}</span>}
     </label>
+  );
+}
+
+/** Readable name for a settings path from a server validation error, e.g. ["risk","rr2"] → "TP2 reward:risk". */
+function fieldName(path: (string | number)[], meta: Meta): string {
+  const [head, a, b] = path.map(String);
+  if (head === "risk") return RISK_FIELDS.find((f) => f.key === a)?.label ?? a;
+  if (head === "params") return meta.strategies.find((x) => x.id === a)?.fields.find((f) => f.key === b)?.label ?? `${a} ${b}`;
+  const names: Record<string, string> = {
+    creditsPerMinute: "Credits per minute",
+    creditsPerDay: "Credits per day",
+    demoBarSeconds: "Demo speed",
+    pairs: "Market pairs",
+    sessions: "Trading sessions",
+  };
+  return names[head] ?? head;
+}
+
+/**
+ * Number field that keeps what the user types (even empty or half-typed) and only reports valid
+ * numbers upward. Out-of-range or empty values are flagged next to the field, not replaced with 0.
+ */
+function NumberInput({
+  value,
+  min,
+  max,
+  step = 1,
+  int = false,
+  onChange,
+}: {
+  value: number;
+  min?: number;
+  max?: number;
+  step?: number;
+  int?: boolean;
+  onChange(n: number): void;
+}) {
+  const [text, setText] = useState(String(value));
+  const [prev, setPrev] = useState(value);
+  if (value !== prev) {
+    // The value changed from outside (e.g. after saving): show it unless the field already says the same.
+    setPrev(value);
+    if (Number(text) !== value) setText(String(value));
+  }
+  const n = text.trim() === "" ? NaN : Number(text);
+  const problem = Number.isNaN(n)
+    ? "Enter a number."
+    : int && !Number.isInteger(n)
+      ? "Use a whole number."
+      : min !== undefined && n < min
+        ? `Use ${min} or more.`
+        : max !== undefined && n > max
+          ? `Use ${max} or less.`
+          : null;
+  const errId = useId();
+  return (
+    <>
+      <input
+        type="number"
+        inputMode={int ? "numeric" : "decimal"}
+        required
+        className={`${input} ${problem ? "border-short" : ""}`}
+        value={text}
+        min={min}
+        max={max}
+        step={step}
+        aria-invalid={problem ? true : undefined}
+        aria-describedby={problem ? errId : undefined}
+        onChange={(e) => {
+          setText(e.target.value);
+          const v = Number(e.target.value);
+          if (e.target.value.trim() !== "" && !Number.isNaN(v)) onChange(v);
+        }}
+      />
+      {problem && (
+        <span id={errId} className="text-xs text-short">
+          {problem}
+        </span>
+      )}
+    </>
   );
 }

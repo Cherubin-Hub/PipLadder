@@ -40,10 +40,10 @@ export function Nav() {
     router.refresh();
   }
   return (
-    <header className="flex items-center gap-6 border-b border-rule bg-panel px-4 py-2.5">
-      <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
+    <header className="flex items-center gap-3 border-b border-rule bg-panel px-3 py-2 sm:gap-6 sm:px-4">
+      <Link href="/" aria-label="Pip Ladder home" className="flex min-h-10 shrink-0 items-center gap-2 whitespace-nowrap font-semibold tracking-tight">
         <Mark />
-        Pip Ladder
+        <span className="hidden sm:inline">Pip Ladder</span>
       </Link>
       <nav className="flex gap-1 text-sm" aria-label="Main">
         {LINKS.map((l) => {
@@ -53,7 +53,7 @@ export function Nav() {
               key={l.href}
               href={l.href}
               aria-current={active ? "page" : undefined}
-              className={`rounded px-3 py-1.5 ${active ? "bg-raised text-text" : "text-muted hover:text-text"}`}
+              className={`flex min-h-10 items-center rounded px-2.5 sm:px-3 ${active ? "bg-raised text-text" : "text-muted hover:text-text"}`}
             >
               {l.label}
             </Link>
@@ -61,7 +61,7 @@ export function Nav() {
         })}
       </nav>
       {AUTH && (
-        <button type="button" onClick={signOut} className="ml-auto rounded px-3 py-1.5 text-sm text-muted hover:text-text">
+        <button type="button" onClick={signOut} className="ml-auto min-h-10 shrink-0 whitespace-nowrap rounded px-2.5 text-sm text-muted hover:text-text sm:px-3">
           Sign out
         </button>
       )}

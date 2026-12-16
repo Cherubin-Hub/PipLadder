@@ -27,6 +27,8 @@ export interface UiState {
   version: number; // bumps on snapshot/reset so charts reload full data
   /** Signal ids that already existed at the last snapshot; anything else arrived live. */
   snapshotIds: Set<string>;
+  /** Set while the first snapshot cannot be loaded; the store keeps retrying. */
+  loadError: { message: string; retryAt: number } | null;
 }
 
 type TickListener = (pair: string, forming: Candle) => void;
@@ -48,6 +50,7 @@ class FxStore {
     stats: null,
     version: 0,
     snapshotIds: new Set(),
+    loadError: null,
   };
   private listeners = new Set<() => void>();
   private tickL = new Set<TickListener>();
@@ -56,6 +59,9 @@ class FxStore {
   private refs = 0;
   private started = false;
   private poll: ReturnType<typeof setInterval> | null = null;
+  private retry: ReturnType<typeof setTimeout> | null = null;
+  private failures = 0;
+  private lastError = "";
   private onFocus = () => void this.refresh();
   private pendingPrices = new Map<string, number>();
   private priceFlush: ReturnType<typeof setTimeout> | null = null;
@@ -93,7 +99,20 @@ class FxStore {
   /** Ask the server which mode it runs in: hosted → poll snapshots, live → open the SSE stream. */
   private async start() {
     const snap = await this.fetchSnapshot();
-    if (snap?.mode === "hosted") {
+    if (!this.started) return; // released while loading
+    if (!snap) {
+      // Don't guess the mode: a failed snapshot is an error, shown on the page, retried with backoff.
+      const wait = Math.min(60, 5 * 2 ** this.failures++);
+      this.set({ loadError: { message: this.lastError || "The server did not answer.", retryAt: Date.now() + wait * 1000 } });
+      this.retry = setTimeout(() => {
+        this.retry = null;
+        void this.start();
+      }, wait * 1000);
+      return;
+    }
+    this.failures = 0;
+    this.set({ loadError: null });
+    if (snap.mode === "hosted") {
       this.applySnapshot(snap);
       this.set({ mode: "hosted", connected: true });
       this.poll = setInterval(() => void this.refresh(), 60_000);
@@ -113,8 +132,11 @@ class FxStore {
         window.location.href = "/login";
         return null;
       }
-      return r.ok ? ((await r.json()) as Snapshot) : null;
+      if (r.ok) return (await r.json()) as Snapshot;
+      this.lastError = `The server returned an error (HTTP ${r.status}).`;
+      return null;
     } catch {
+      this.lastError = "Could not reach the server. Check your connection.";
       return null;
     }
   }
@@ -174,6 +196,15 @@ class FxStore {
     });
   }
 
+  /** After a failed first load: try again now instead of waiting for the next retry. */
+  retryNow() {
+    if (!this.retry) return;
+    clearTimeout(this.retry);
+    this.retry = null;
+    this.set({ loadError: this.state.loadError && { ...this.state.loadError, retryAt: Date.now() } });
+    void this.start();
+  }
+
   private release() {
     this.refs--;
     if (this.refs > 0) return;
@@ -182,6 +213,8 @@ class FxStore {
     this.es = null;
     if (this.poll) clearInterval(this.poll);
     this.poll = null;
+    if (this.retry) clearTimeout(this.retry);
+    this.retry = null;
     if (typeof window !== "undefined") window.removeEventListener("focus", this.onFocus);
     this.started = false;
   }

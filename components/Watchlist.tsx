@@ -37,8 +37,10 @@ export function Watchlist({ selected, onSelect }: Props) {
                       {open.direction === "BUY" ? "Buy" : "Sell"}
                     </span>
                   )}
-                  <span className={`price ml-auto text-sm ${delta > 0 ? "text-long" : delta < 0 ? "text-short" : ""}`}>
+                  <span className={`price ml-auto inline-flex items-center gap-1 text-sm ${delta > 0 ? "text-long" : delta < 0 ? "text-short" : ""}`}>
+                    {delta !== 0 && <DirectionArrow buy={delta > 0} />}
                     {p.price !== null ? formatPrice(p.pair, p.price) : "–"}
+                    {delta !== 0 && <span className="sr-only">{delta > 0 ? ", up since the last close" : ", down since the last close"}</span>}
                   </span>
                 </span>
                 <span className="truncate text-[11px] text-muted" title={p.lastEval?.result}>

@@ -23,13 +23,9 @@ const ZoneRow = memo(function ZoneRow({ z, price, tf, now, selected, onSelect }:
   const f = (v: number) => formatPrice(z.pair, v);
   const tfName = TF_LABEL[tf] ?? tf;
   return (
-    <li>
-      <button
-        type="button"
-        onClick={() => onSelect(z.pair)}
-        aria-pressed={selected}
-        className={`block w-full rounded-md border border-l-[3px] px-3 py-2 text-left transition-colors ${buy ? "border-l-long" : "border-l-short"} ${selected ? "border-y-entry/60 border-r-entry/60 bg-raised/50" : "border-y-rule border-r-rule hover:border-y-rule-strong hover:border-r-rule-strong"}`}
-      >
+    <li
+        className={`relative rounded-md border border-l-[3px] px-3 py-2 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-entry ${buy ? "border-l-long" : "border-l-short"} ${selected ? "border-y-entry/60 border-r-entry/60 bg-raised/50" : "border-y-rule border-r-rule hover:border-y-rule-strong hover:border-r-rule-strong"}`}
+    >
         <div className="flex items-center gap-2">
           <span className={`inline-flex items-center gap-1 text-[13px] font-semibold ${buy ? "text-long" : "text-short"}`}>
             <DirectionArrow buy={buy} />
@@ -66,7 +62,13 @@ const ZoneRow = memo(function ZoneRow({ z, price, tf, now, selected, onSelect }:
             : `Fires if a ${tfName} candle touches the zone and closes ${buy ? "above" : "below"} the line.`}{" "}
           {z.kind === "fvg" ? "Fair value gap" : "Order block"}, {since(z.listedAt, now)}.
         </p>
-      </button>
+        <button
+          type="button"
+          onClick={() => onSelect(z.pair)}
+          aria-pressed={selected}
+          aria-label={`Show ${z.pair} on the chart`}
+          className="absolute inset-0 cursor-pointer rounded-md focus-visible:outline-none"
+        />
     </li>
   );
 });
@@ -91,7 +93,7 @@ export function WatchZones({ selectedPair, onSelect }: { selectedPair: string | 
       <div className="flex items-center gap-2 px-3 pb-2 pt-3">
         <h2 className="font-semibold">Watch zones</h2>
         {strategy === "smc" && <span className="text-xs text-muted">{zones.length} near price</span>}
-        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="ml-auto rounded border border-rule px-2 py-1 text-xs text-muted hover:text-text">
+        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="ml-auto min-h-10 rounded border border-rule px-3 text-xs text-muted hover:text-text lg:min-h-8">
           {open ? "Hide" : "Show"}
         </button>
       </div>
@@ -108,7 +110,7 @@ export function WatchZones({ selectedPair, onSelect }: { selectedPair: string | 
             </p>
           ) : (
             <>
-              <ul className="flex max-h-[300px] flex-col gap-2 overflow-y-auto">
+              <ul className="flex flex-col gap-2 lg:max-h-[300px] lg:overflow-y-auto">
                 {zones.map(({ z, price }) => (
                   <ZoneRow key={z.key} z={z} price={price} tf={tf} now={now} selected={z.pair === selectedPair} onSelect={onSelect} />
                 ))}

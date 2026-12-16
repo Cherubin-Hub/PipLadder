@@ -59,7 +59,7 @@ export function StatusBar() {
             onClick={scanNow}
             disabled={scanning}
             title="Runs the hourly scan now. Uses one Twelve Data credit per pair."
-            className="rounded border border-rule px-2 py-1 text-xs text-muted hover:text-text disabled:opacity-50"
+            className="min-h-10 rounded border border-rule px-3 text-xs text-muted hover:text-text disabled:opacity-50 lg:min-h-8"
           >
             {scanning ? "Scanning…" : "Scan now"}
           </button>

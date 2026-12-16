@@ -32,9 +32,13 @@ export function HistoryTable() {
   const [strategy, setStrategy] = useState("");
   const [status, setStatus] = useState("");
   const [feed, setFeed] = useState("twelvedata");
-  const [data, setData] = useState<{ signals: Signal[]; stats: Stats } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // Results and errors are tagged with the query that produced them, so "loading" is simply
+  // "the newest result is for a different query" — no extra state to keep in sync.
+  const [result, setResult] = useState<{ key: string; signals: Signal[]; stats: Stats } | null>(null);
+  const [failure, setFailure] = useState<{ key: string; message: string } | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [pairs, setPairs] = useState<string[]>([]);
+  const [pairsError, setPairsError] = useState(false);
   const [reload, setReload] = useState(0);
   const [clearing, setClearing] = useState(false);
 
@@ -42,12 +46,13 @@ export function HistoryTable() {
     const n = data?.stats.total ?? 0;
     if (!window.confirm(`Delete all ${n} signals from history? This can't be undone. The engine restarts afterwards.`)) return;
     setClearing(true);
+    setActionError(null);
     try {
       const r = await fetch("/api/signals", { method: "DELETE" });
       if (!r.ok) throw new Error(`Server returned ${r.status}`);
       setReload((x) => x + 1);
     } catch (e) {
-      setError(`Could not clear history: ${e instanceof Error ? e.message : String(e)}`);
+      setActionError(`Could not clear history: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setClearing(false);
     }
@@ -55,27 +60,31 @@ export function HistoryTable() {
 
   useEffect(() => {
     fetch("/api/settings")
-      .then((r) => r.json())
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((j) => setPairs(j.meta.pairs))
-      .catch(() => {});
+      .catch(() => setPairsError(true));
   }, []);
 
+  const qs = new URLSearchParams({ limit: "1000" });
+  if (pair) qs.set("pair", pair);
+  if (strategy) qs.set("strategy", strategy);
+  if (status) qs.set("status", status);
+  if (feed) qs.set("feed", feed);
+  const query = qs.toString();
+  const key = `${query}#${reload}`;
+
   useEffect(() => {
-    const qs = new URLSearchParams({ limit: "1000" });
-    if (pair) qs.set("pair", pair);
-    if (strategy) qs.set("strategy", strategy);
-    if (status) qs.set("status", status);
-    if (feed) qs.set("feed", feed);
     const ctrl = new AbortController();
-    fetch(`/api/signals?${qs}`, { signal: ctrl.signal })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Server returned ${r.status}`))))
-      .then((j) => {
-        setData(j);
-        setError(null);
-      })
-      .catch((e) => e.name !== "AbortError" && setError(`Could not load history: ${e.message}`));
+    fetch(`/api/signals?${query}`, { signal: ctrl.signal })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`the server returned an error (HTTP ${r.status})`))))
+      .then((j) => setResult({ key, signals: j.signals, stats: j.stats }))
+      .catch((e) => e.name !== "AbortError" && setFailure({ key, message: `Could not load history: ${e.message}.` }));
     return () => ctrl.abort();
-  }, [pair, strategy, status, feed, reload]);
+  }, [query, key]);
+
+  const data = result;
+  const error = failure?.key === key ? failure.message : actionError;
+  const loading = result?.key !== key && failure?.key !== key;
 
   const s = data?.stats;
   const select = "rounded border border-rule bg-panel px-2 py-1.5 text-sm";
@@ -101,10 +110,11 @@ export function HistoryTable() {
       <div className="mt-4 flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-xs text-muted">
           Pair
-          <select className={select} value={pair} onChange={(e) => setPair(e.target.value)}>
+          <select className={select} value={pair} onChange={(e) => setPair(e.target.value)} aria-describedby={pairsError ? "pairs-error" : undefined}>
             <option value="">All pairs</option>
             {pairs.map((p) => <option key={p}>{p}</option>)}
           </select>
+          {pairsError && <span id="pairs-error" className="text-short">Pair list unavailable; showing all pairs.</span>}
         </label>
         <label className="flex flex-col gap-1 text-xs text-muted">
           Strategy
@@ -125,7 +135,7 @@ export function HistoryTable() {
           </select>
         </label>
         {s && (
-          <dl className="ml-auto flex gap-6 text-sm">
+          <dl className="flex w-full flex-wrap gap-x-6 gap-y-2 text-sm sm:ml-auto sm:w-auto">
             <div><dt className="text-xs text-muted">Signals</dt><dd className="price">{s.total}</dd></div>
             <div><dt className="text-xs text-muted">Win rate</dt><dd className="price">{s.winRate != null ? `${Math.round(s.winRate * 100)}%` : "–"}</dd></div>
             <div><dt className="text-xs text-muted">Avg result</dt><dd className="price">{s.avgR != null ? `${s.avgR > 0 ? "+" : ""}${s.avgR}R` : "–"}</dd></div>
@@ -136,7 +146,58 @@ export function HistoryTable() {
 
       {error && <p className="mt-4 text-sm text-short" role="alert">{error}</p>}
 
-      <div className="mt-4 overflow-x-auto rounded-md border border-rule">
+      {loading && (
+        <p role="status" className="mt-4 text-sm text-muted">
+          {data ? "Updating…" : "Loading signals…"}
+        </p>
+      )}
+
+      {/* Phones: one card per signal, so the levels are visible without sideways scrolling. */}
+      <ul className={`mt-4 flex flex-col gap-2 md:hidden ${loading && data ? "opacity-60" : ""}`}>
+        {data?.signals.map((x) => {
+          const buy = x.direction === "BUY";
+          return (
+            <li key={x.id} className="rounded-md border border-rule bg-panel p-3 text-sm">
+              <div className="flex items-center gap-2">
+                <span className={`inline-flex items-center gap-1.5 font-medium ${buy ? "text-long" : "text-short"}`}>
+                  <DirectionArrow buy={buy} />
+                  {buy ? "Buy" : "Sell"}
+                </span>
+                <span className="font-semibold">{x.pair}</span>
+                <span className="text-xs text-muted">{x.timeframe}</span>
+                <span className="price ml-auto text-xs text-muted">{x.created_at.slice(0, 16).replace("T", " ")}</span>
+              </div>
+              <dl className="mt-2 grid grid-cols-4 gap-2">
+                {[
+                  ["Entry", x.entry],
+                  ["Stop", x.stop_loss],
+                  ["TP1", x.take_profit_1],
+                  ["TP2", x.take_profit_2],
+                ].map(([label, v]) => (
+                  <div key={label as string}>
+                    <dt className="text-xs text-muted">{label}</dt>
+                    <dd className={`price ${label === "Entry" ? "text-entry" : ""}`}>{formatPrice(x.pair, v as number)}</dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="mt-2 flex items-baseline gap-2 text-xs">
+                <span className={x.status === "sl" ? "text-short" : x.status.startsWith("tp") ? "text-long" : "text-muted"}>
+                  {OUTCOME[x.status]}{x.active && x.status === "tp1" ? " (running)" : ""}
+                </span>
+                <span className="price">{x.result_r !== null && !x.active ? `${x.result_r > 0 ? "+" : ""}${x.result_r}R` : ""}</span>
+                <span className="ml-auto text-muted">
+                  {STRATEGIES.find((o) => o.id === x.strategy)?.label}, confidence {Math.round(x.confidence_score * 100)}
+                </span>
+              </div>
+            </li>
+          );
+        })}
+        {data && data.signals.length === 0 && (
+          <li className="rounded-md border border-dashed border-rule p-4 text-sm text-muted">No signals match these filters. Change a filter, or wait for the engine to find new signals.</li>
+        )}
+      </ul>
+
+      <div className={`mt-4 hidden overflow-x-auto rounded-md border border-rule md:block ${loading && data ? "opacity-60" : ""}`}>
         <table className="w-full min-w-[860px] text-sm">
           <thead className="bg-panel text-left text-xs text-muted">
             <tr>
@@ -177,7 +238,7 @@ export function HistoryTable() {
           </tbody>
         </table>
         {data && data.signals.length === 0 && (
-          <p className="p-6 text-center text-sm text-muted">No signals match these filters. Change a filter, or leave the Live page open so the engine can collect signals.</p>
+          <p className="p-6 text-center text-sm text-muted">No signals match these filters. Change a filter, or wait for the engine to find new signals.</p>
         )}
       </div>
     </div>

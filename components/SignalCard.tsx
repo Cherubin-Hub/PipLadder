@@ -97,9 +97,9 @@ export const SignalCard = memo(function SignalCard({ signal: s, price, selected,
   const statusTone = s.status === "sl" ? "text-short" : s.status.startsWith("tp") ? "text-long" : "text-text";
   return (
     <article
-      className={`rounded-md border border-l-[3px] bg-panel transition-colors ${buy ? "border-l-long" : "border-l-short"} ${selected ? "border-y-entry/60 border-r-entry/60" : "border-y-rule border-r-rule hover:border-y-rule-strong hover:border-r-rule-strong"} ${closed ? "opacity-70" : ""}`}
+      className={`relative rounded-md border border-l-[3px] bg-panel transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-entry ${buy ? "border-l-long" : "border-l-short"} ${selected ? "border-y-entry/60 border-r-entry/60" : "border-y-rule border-r-rule hover:border-y-rule-strong hover:border-r-rule-strong"} ${closed ? "opacity-70" : ""}`}
     >
-      <button type="button" onClick={() => onSelect(s.id)} className="block w-full px-3 pb-2 pt-3 text-left" aria-pressed={selected}>
+      <div className="px-3 pb-2 pt-3">
         <header className="mb-2 flex items-center gap-2">
           <span
             className={`inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-[13px] font-semibold text-ink ${buy ? "bg-long" : "bg-short"} ${fresh ? "arrive" : ""}`}
@@ -131,7 +131,7 @@ export const SignalCard = memo(function SignalCard({ signal: s, price, selected,
             </dd>
           </div>
         </dl>
-      </button>
+      </div>
 
       <div className="border-t border-rule px-3 py-2">
         <p className={`text-[13px] leading-relaxed text-body ${selected ? "" : "line-clamp-3"}`}>{s.confidence_reason}</p>
@@ -142,6 +142,16 @@ export const SignalCard = memo(function SignalCard({ signal: s, price, selected,
             : `Explanation written by ${s.reason_source === "gemini" ? "Gemini" : "Claude"}; levels computed by rules.`}
         </p>
       </div>
+
+      {/* One small, valid button covering the card: a click anywhere selects it, and screen readers
+          hear a short label followed by the card's content as ordinary text. */}
+      <button
+        type="button"
+        onClick={() => onSelect(s.id)}
+        aria-pressed={selected}
+        aria-label={`Show the ${s.pair} ${buy ? "buy" : "sell"} signal on the chart`}
+        className="absolute inset-0 cursor-pointer rounded-md focus-visible:outline-none"
+      />
     </article>
   );
 });

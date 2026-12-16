@@ -17,7 +17,7 @@ import {
 } from "lightweight-charts";
 import { useEffect, useRef } from "react";
 import { fxStore, useFx } from "@/lib/client/store";
-import { instrument } from "@/lib/engine/pips";
+import { formatPrice, instrument } from "@/lib/engine/pips";
 import type { Signal } from "@/lib/engine/schema";
 import type { ListedZone } from "@/lib/server/engine";
 import type { Candle } from "@/lib/engine/types";
@@ -54,6 +54,8 @@ export function PriceChart({ pair, focus, zones }: Props) {
   const version = useFx((s) => s.version);
   const signals = useFx((s) => s.signals);
   const emaLabel = useFx((s) => s.settings?.params["ema-rsi"]);
+  const tf = useFx((s) => s.settings?.timeframe);
+  const lastPrice = useFx((s) => s.pairs.find((p) => p.pair === pair)?.price ?? null);
 
   // ---- create chart once
   useEffect(() => {
@@ -193,8 +195,21 @@ export function PriceChart({ pair, focus, zones }: Props) {
     }
   }, [zones, pair, version]);
 
+  // The canvas is invisible to screen readers, so the wrapper carries a text summary of what it shows.
+  const f = (v: number) => formatPrice(pair, v);
+  const summary = [
+    `${pair} ${tf ?? ""} candlestick chart`.replace("  ", " "),
+    lastPrice !== null ? `last price ${f(lastPrice)}` : "",
+    focus
+      ? `${focus.direction === "BUY" ? "buy" : "sell"} signal levels: entry ${f(focus.entry)}, stop ${f(focus.stop_loss)}, TP1 ${f(focus.take_profit_1)}, TP2 ${f(focus.take_profit_2)}`
+      : "no signal levels shown",
+    zones.length ? `${zones.length} watch zone${zones.length > 1 ? "s" : ""} marked` : "",
+  ]
+    .filter(Boolean)
+    .join("; ");
+
   return (
-    <div className="relative h-full min-h-[360px] w-full">
+    <div className="relative h-full min-h-[360px] w-full" role="img" aria-label={summary}>
       <div ref={box} className="absolute inset-0" />
       {emaLabel && (
         <div className="pointer-events-none absolute left-3 top-2 z-10 flex gap-3 text-xs text-muted">
