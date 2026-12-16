@@ -1,0 +1,224 @@
+/**
+ * Try your own settings on REAL cached Twelve Data history and compare them with the app's
+ * defaults, through the same evaluate() + tracker code the live engine uses. Costs no
+ * credits: it only reads data/history/ (run `npm run backtest:real` once to download it).
+ *
+ *   npm run backtest:settings -- --buffer=1 --rr1=1.5 --rr2=2.5 --minrr=1.5
+ *   npm run backtest:settings -- --strategy=sr --tf=4h --sessions=asia,london,newyork
+ *
+ * Options (leave any out to keep the default):
+ *   --strategy=smc|sr|ema-rsi   --tf=15min|1h|4h|1day   --pairs=EUR/USD,XAU/USD
+ *   --sessions=asia,london,newyork,overlap   --weekend=on|off
+ *   --atr=14  --buffer=1.5  --rr1=2  --rr2=3  --minrr=2  --spread=10  --expire=48
+ *   SMC:  --swing=3  --bos=30  --ob=10  --prefer=fvg|ob
+ *   S/R:  --swing=3  --zones=120  --merge=0.25  --retest=20  --wick=0.5
+ *   EMA:  --fast=20  --slow=50  --rsi=14  --rsimid=50  --lookback=10
+ *
+ * It also counts any published signal whose levels break the rules (stop or target on the
+ * wrong side, reward:risk below the minimum); that number should always be 0.
+ * Not a profitability promise: past behaviour of simple rules says little about the future.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { evaluate } from "../lib/engine/evaluate";
+import { instrument, toPips } from "../lib/engine/pips";
+import { checkInvariants } from "../lib/engine/risk";
+import { DEFAULT_SETTINGS, SettingsSchema, type Settings, type Signal } from "../lib/engine/schema";
+import { updateSignal } from "../lib/engine/tracker";
+import { TF_SECONDS, type Candle, type Timeframe } from "../lib/engine/types";
+
+const CACHE = path.join(process.cwd(), "data", "history");
+
+// ---------- args ----------
+const args = new Map(
+  process.argv
+    .slice(2)
+    .filter((a) => a.startsWith("--"))
+    .map((a) => {
+      const [k, ...v] = a.slice(2).split("=");
+      return [k, v.join("=")] as const;
+    }),
+);
+const KNOWN = ["strategy", "tf", "pairs", "sessions", "weekend", "atr", "buffer", "rr1", "rr2", "minrr", "spread", "expire",
+  "swing", "bos", "ob", "prefer", "zones", "merge", "retest", "wick", "fast", "slow", "rsi", "rsimid", "lookback"];
+const unknown = [...args.keys()].filter((k) => !KNOWN.includes(k));
+if (unknown.length) fail(`Unknown option: --${unknown.join(", --")}. See the top of scripts/backtest-settings.ts.`);
+
+function fail(msg: string): never {
+  console.error(msg);
+  process.exit(1);
+}
+const num = (k: string) => {
+  const v = args.get(k);
+  if (v === undefined) return undefined;
+  const n = Number(v);
+  if (!Number.isFinite(n)) fail(`--${k} must be a number, got "${v}"`);
+  return n;
+};
+const list = (k: string) => args.get(k)?.split(",").map((s) => s.trim()).filter(Boolean);
+
+function buildSettings(): Settings {
+  const s = structuredClone(DEFAULT_SETTINGS) as Settings;
+  if (args.has("strategy")) s.strategy = args.get("strategy") as Settings["strategy"];
+  if (args.has("tf")) s.timeframe = args.get("tf") as Settings["timeframe"];
+  if (args.has("pairs")) s.pairs = list("pairs")!;
+  if (args.has("sessions")) s.sessions = list("sessions") as Settings["sessions"];
+  if (args.has("weekend")) s.blockWeekend = args.get("weekend") !== "off";
+  const set = <T extends object>(obj: T, key: keyof T, v: number | undefined) => {
+    if (v !== undefined) (obj as Record<keyof T, unknown>)[key] = v;
+  };
+  set(s.risk, "atrPeriod", num("atr"));
+  set(s.risk, "atrBuffer", num("buffer"));
+  set(s.risk, "rr1", num("rr1"));
+  set(s.risk, "rr2", num("rr2"));
+  set(s.risk, "minRR", num("minrr"));
+  set(s.risk, "maxSpreadPctOfRisk", num("spread"));
+  set(s.risk, "expiryBars", num("expire"));
+  set(s.params.smc, "swingStrength", num("swing"));
+  set(s.params.sr, "swingStrength", num("swing"));
+  set(s.params.smc, "bosWindow", num("bos"));
+  set(s.params.smc, "obSearch", num("ob"));
+  if (args.has("prefer")) s.params.smc.preferFvg = args.get("prefer") !== "ob";
+  set(s.params.sr, "zoneLookback", num("zones"));
+  set(s.params.sr, "mergeAtr", num("merge"));
+  set(s.params.sr, "retestWindow", num("retest"));
+  set(s.params.sr, "minWickPct", num("wick"));
+  set(s.params["ema-rsi"], "fast", num("fast"));
+  set(s.params["ema-rsi"], "slow", num("slow"));
+  set(s.params["ema-rsi"], "rsiPeriod", num("rsi"));
+  set(s.params["ema-rsi"], "rsiMid", num("rsimid"));
+  set(s.params["ema-rsi"], "lookback", num("lookback"));
+  // Same validation as the Settings page: out-of-range values are refused, not clamped.
+  const parsed = SettingsSchema.safeParse(s);
+  if (!parsed.success) fail("Invalid settings:\n" + parsed.error.issues.map((i) => `  ${i.path.join(".")}: ${i.message}`).join("\n"));
+  if (parsed.data.risk.rr2 < parsed.data.risk.rr1) fail("--rr2 must be at least --rr1, as on the Settings page.");
+  return parsed.data;
+}
+
+// ---------- data ----------
+function history(pair: string, tf: Timeframe): Candle[] {
+  const file = path.join(CACHE, `${pair.replace("/", "")}_${tf}.json`);
+  if (!fs.existsSync(file)) fail(`No cached history for ${pair} ${tf}. Run \`npm run backtest:real -- --pairs=${pair} --tfs=${tf}\` once to download it.`);
+  return JSON.parse(fs.readFileSync(file, "utf8"));
+}
+
+// ---------- simulation (same loop as the live engine: track first, then evaluate) ----------
+interface Trade { time: number; pair: string; r: number; net: number }
+interface Run { trades: Trade[]; published: number; invalid: number }
+
+function simulate(settings: Settings, data: Map<string, Candle[]>): Run {
+  const tf = settings.timeframe;
+  const tfSec = TF_SECONDS[tf];
+  const trades: Trade[] = [];
+  let published = 0;
+  let invalid = 0;
+  for (const pair of settings.pairs) {
+    const candles = data.get(pair)!;
+    const spread = instrument(pair).typicalSpreadPips;
+    let active: Signal[] = [];
+    for (let i = 300; i < candles.length; i++) {
+      const bar = candles[i];
+      active = active.flatMap((s) => {
+        const cur = updateSignal(s, { high: bar.high, low: bar.low, close: bar.close, time: bar.time + tfSec, start: bar.time, isBarClose: true }, settings.risk.expiryBars) ?? s;
+        if (!cur.active) {
+          const r = cur.result_r ?? 0;
+          trades.push({ time: cur.bar_time, pair, r, net: r - spread / toPips(pair, Math.abs(cur.entry - cur.stop_loss)) });
+        }
+        return cur.active ? [cur] : [];
+      });
+      const res = evaluate(pair, candles.slice(Math.max(0, i - 500), i + 1), settings, tf);
+      if (res.kind !== "signal") continue;
+      published++;
+      if (checkInvariants(res.levels)) invalid++;
+      if (active.some((a) => a.direction === res.levels.direction)) continue;
+      // Enter at the signal bar's close, as a user acting on the signal would.
+      const levels = { ...res.levels, entry: bar.close };
+      if (checkInvariants(levels)) continue;
+      active.push({
+        id: `${i}`, pair, timeframe: tf, strategy: settings.strategy, setup: res.raw.setup, ...levels,
+        confidence_score: res.confidence, confidence_reason: "", reason_source: "template", indicators: {},
+        created_at: new Date((bar.time + tfSec) * 1000).toISOString(), bar_time: bar.time, feed: "twelvedata", order: "market",
+        valid_until: null, filled_at: null, setup_key: null, status: "open", active: true, closed_at: null, result_r: null, bars_open: 0,
+      });
+    }
+  }
+  return { trades, published, invalid };
+}
+
+// ---------- report ----------
+const round = (x: number) => Math.round(x * 100) / 100;
+const avg = (xs: number[]) => (xs.length ? round(xs.reduce((a, b) => a + b, 0) / xs.length) : null);
+const pct = (x: number | null) => (x == null ? "-" : `${Math.round(x * 100)}%`);
+
+function summary(run: Run, split: number) {
+  const t = [...run.trades].sort((a, b) => a.time - b.time);
+  let eq = 0, peak = 0, maxDD = 0;
+  for (const x of t) {
+    eq += x.net;
+    peak = Math.max(peak, eq);
+    maxDD = Math.max(maxDD, peak - eq);
+  }
+  const gains = t.filter((x) => x.net > 0).reduce((a, x) => a + x.net, 0);
+  const losses = -t.filter((x) => x.net < 0).reduce((a, x) => a + x.net, 0);
+  return {
+    trades: t.length,
+    win: t.length ? t.filter((x) => x.r > 0).length / t.length : null,
+    net: avg(t.map((x) => x.net)),
+    total: round(eq),
+    maxDD: round(maxDD),
+    pf: losses > 0 ? round(gains / losses) : null,
+    h1: avg(t.filter((x) => x.time < split).map((x) => x.net)),
+    h2: avg(t.filter((x) => x.time >= split).map((x) => x.net)),
+  };
+}
+
+function changes(s: Settings): string[] {
+  const out: string[] = [];
+  const walk = (a: unknown, b: unknown, p: string) => {
+    if (a && typeof a === "object" && !Array.isArray(a)) {
+      for (const k of Object.keys(a as object)) walk((a as Record<string, unknown>)[k], (b as Record<string, unknown>)?.[k], p ? `${p}.${k}` : k);
+    } else if (JSON.stringify(a) !== JSON.stringify(b)) out.push(`${p}: ${JSON.stringify(b)} -> ${JSON.stringify(a)}`);
+  };
+  walk(s, DEFAULT_SETTINGS, "");
+  // Strategy, timeframe and pairs are shared by both rows, so they are not "changes".
+  return out.filter((c) => !/^(strategy|timeframe|pairs):/.test(c) && (!c.startsWith("params.") || c.startsWith(`params.${s.strategy}.`)));
+}
+
+function main() {
+  const mine = buildSettings();
+  // The defaults, on the same strategy, timeframe and pairs, so only the parameters differ.
+  const base: Settings = { ...structuredClone(DEFAULT_SETTINGS), strategy: mine.strategy, timeframe: mine.timeframe, pairs: mine.pairs };
+  const data = new Map(mine.pairs.map((p) => [p, history(p, mine.timeframe)] as const));
+  const spans = [...data.values()].filter((c) => c.length > 300);
+  if (!spans.length) fail("Not enough cached history (need more than 300 bars per pair).");
+  const from = Math.min(...spans.map((c) => c[300].time));
+  const to = Math.max(...spans.map((c) => c.at(-1)!.time));
+  const split = Math.floor((from + to) / 2);
+  const day = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);
+
+  console.log(`Settings backtest: ${mine.strategy} on ${mine.timeframe}, ${mine.pairs.join(", ")}`);
+  console.log(`Real history ${day(from)} to ${day(to)}; halves split at ${day(split)}.`);
+  const diff = changes(mine);
+  console.log(diff.length ? `Your changes from the default parameters:\n  ${diff.join("\n  ")}` : "No changes from the default parameters.");
+
+  const runs = [["Defaults", simulate(base, data)], ["Your settings", simulate(mine, data)]] as const;
+  console.log("\n               trades  win  avg R/trade  total R  max drawdown  profit factor  1st half  2nd half  bad signals");
+  for (const [label, run] of runs) {
+    const s = summary(run, split);
+    const f = (x: unknown, w: number) => String(x ?? "-").padStart(w);
+    console.log(`${label.padEnd(14)} ${f(s.trades, 6)} ${pct(s.win).padStart(4)} ${f(s.net, 12)} ${f(s.total, 8)} ${f(s.maxDD, 13)} ${f(s.pf, 14)} ${f(s.h1, 9)} ${f(s.h2, 9)} ${f(`${run.invalid}/${run.published}`, 12)}`);
+  }
+  console.log("\nPer pair, average R per trade:");
+  for (const pair of mine.pairs) {
+    const [d, m] = runs.map(([, run]) => avg(run.trades.filter((t) => t.pair === pair).map((t) => t.net)));
+    console.log(`  ${pair.padEnd(8)} defaults ${String(d ?? "-").padStart(6)}   yours ${String(m ?? "-").padStart(6)}`);
+  }
+  console.log(
+    `\nR = multiples of the risk per trade, after an estimated spread (${mine.pairs.map((p) => `${p} ${instrument(p).typicalSpreadPips}p`).join(", ")}).` +
+      "\nEntries at the signal bar's close; signals still open at the end are left out. Slippage and commission are not included." +
+      "\nA result that holds in only one half, or that comes from trying many settings on the same data, is likely to be luck." +
+      "\nFor analysis and education only; not financial advice.",
+  );
+}
+
+main();
