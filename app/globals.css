@@ -61,27 +61,35 @@ textarea {
   caret-color: var(--color-entry);
 }
 
-/* Loading placeholders: one light band sweeps across every block in step (fixed attachment),
-   so the page reads as loading even when the blocks are large and dark. */
+/* Loading placeholders: a bright band sweeps across each block.
+   It animates `transform` on an overlay, which the browser runs off the main thread, so it keeps
+   moving while the page is busy starting up (a background-position sweep froze exactly then).
+   The negative delay puts the band on screen at the first frame, since most loads take under a second. */
 .skeleton {
+  position: relative;
+  overflow: hidden;
   background-color: var(--color-raised);
-  background-image: linear-gradient(100deg, transparent 42%, rgb(148 163 184 / 0.16) 50%, transparent 58%);
-  background-size: 200vw 100%;
-  background-repeat: no-repeat;
-  background-attachment: fixed;
-  animation: skeleton-shimmer 1.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(100deg, transparent 30%, rgb(148 163 184 / 0.24) 50%, transparent 70%);
+  transform: translateX(-100%);
+  animation: skeleton-shimmer 1.2s linear -0.4s infinite;
+  will-change: transform;
 }
 @keyframes skeleton-shimmer {
   from {
-    background-position: -150vw 0;
+    transform: translateX(-100%);
   }
   to {
-    background-position: 50vw 0;
+    transform: translateX(100%);
   }
 }
 @keyframes skeleton-fade {
   50% {
-    opacity: 0.45;
+    opacity: 0.4;
   }
 }
 
@@ -130,9 +138,11 @@ body {
 
 /* With reduced motion, loading placeholders still say "loading" by fading in place, without movement. */
 @media (prefers-reduced-motion: reduce) {
+  .skeleton::after {
+    display: none;
+  }
   .skeleton {
-    background-image: none;
-    animation: skeleton-fade 2s ease-in-out infinite !important;
+    animation: skeleton-fade 1.2s ease-in-out -0.3s infinite !important;
   }
 }
 

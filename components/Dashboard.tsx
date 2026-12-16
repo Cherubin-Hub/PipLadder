@@ -5,7 +5,7 @@ import { fxStore, useFx } from "@/lib/client/store";
 import { formatPrice } from "@/lib/engine/pips";
 import { PriceChart } from "./PriceChart";
 import { SignalCard } from "./SignalCard";
-import { Skeleton } from "./Skeleton";
+import { DashboardSkeleton } from "./LoadingSkeletons";
 import { StatusBar } from "./StatusBar";
 import { Watchlist } from "./Watchlist";
 import { WatchZones } from "./WatchZones";
@@ -82,31 +82,7 @@ export function Dashboard() {
     );
   }
 
-  if (!ready) {
-    // Same three columns as the loaded dashboard, so nothing jumps when data arrives.
-    return (
-      <div className="flex flex-1 flex-col" aria-busy="true">
-        <p role="status" className="sr-only">Loading the dashboard…</p>
-        <div className="flex gap-4 border-b border-rule px-3 py-3 sm:px-4">
-          <Skeleton className="h-4 w-56" />
-          <Skeleton className="hidden h-4 w-40 sm:block" />
-        </div>
-        <div className="grid flex-1 grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)_380px]">
-          <div className="flex gap-2 overflow-hidden border-b border-rule p-3 lg:flex-col lg:border-b-0 lg:border-r">
-            {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-12 w-[190px] shrink-0 lg:w-full" />)}
-          </div>
-          <div className="flex min-h-[340px] flex-col gap-3 px-3 py-3 sm:min-h-[420px] sm:px-4">
-            <Skeleton className="h-5 w-32" />
-            <Skeleton className="min-h-[280px] flex-1" />
-          </div>
-          <div className="flex flex-col gap-2 border-t border-rule p-3 lg:border-l lg:border-t-0">
-            <Skeleton className="h-5 w-24" />
-            {[0, 1].map((i) => <Skeleton key={i} className="h-40 w-full" />)}
-          </div>
-        </div>
-      </div>
-    );
-  }
+  if (!ready) return <DashboardSkeleton />;
 
   const activeCount = signals.filter((s) => s.active).length;
   // Screen readers hear new signals as they arrive (only ones that came in after the page loaded).

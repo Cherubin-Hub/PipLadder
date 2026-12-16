@@ -6,7 +6,7 @@ import { formatPrice } from "@/lib/engine/pips";
 import type { Signal } from "@/lib/engine/schema";
 import type { Stats } from "@/lib/engine/tracker";
 import { STATUS_TEXT, STRATEGY_NAME, setupText } from "@/lib/client/labels";
-import { Skeleton } from "./Skeleton";
+import { HistorySkeleton } from "./LoadingSkeletons";
 
 const STRATEGIES = [
   { id: "", label: "All strategies" },
@@ -155,17 +155,7 @@ export function HistoryTable() {
         </p>
       )}
 
-      {loading && !data && (
-        <div aria-hidden>
-          <div className="mt-4 flex flex-col gap-2 md:hidden">
-            {[0, 1, 2].map((i) => <Skeleton key={i} className="h-28 w-full" />)}
-          </div>
-          <div className="mt-4 hidden flex-col gap-3 rounded-md border border-rule p-3 md:flex">
-            <Skeleton className="h-4 w-full" />
-            {[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-5 w-full opacity-60" />)}
-          </div>
-        </div>
-      )}
+      {loading && !data && <HistorySkeleton />}
 
       {/* Phones: one card per signal, so the levels are visible without sideways scrolling. */}
       <ul className={`mt-4 flex flex-col gap-2 md:hidden ${loading && data ? "opacity-60" : ""}`}>

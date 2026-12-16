@@ -1,6 +1,6 @@
 "use client";
 
-import { Skeleton } from "./Skeleton";
+import { SettingsSkeleton } from "./LoadingSkeletons";
 import { useEffect, useId, useState } from "react";
 import type { ParamField } from "@/lib/engine/strategies";
 import type { SessionName, Settings, StrategyId } from "@/lib/engine/schema";
@@ -73,11 +73,7 @@ export function SettingsForm() {
             </button>
           </div>
         ) : (
-          <div aria-busy="true">
-            <p role="status" className="sr-only">Loading settings…</p>
-            <Skeleton className="mt-2 h-4 w-full max-w-[60ch]" />
-            {[0, 1, 2].map((i) => <Skeleton key={i} className="mt-6 h-40 w-full" />)}
-          </div>
+          <SettingsSkeleton />
         )}
       </div>
     );
