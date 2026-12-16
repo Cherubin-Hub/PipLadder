@@ -5,8 +5,10 @@
  *
  *   npm run backtest:settings -- --buffer=1 --rr1=1.5 --rr2=2.5 --minrr=1.5
  *   npm run backtest:settings -- --strategy=sr --tf=4h --sessions=asia,london,newyork
+ *   npm run backtest:settings -- --preset=balanced     # a recommended setup from Settings
  *
- * Options (leave any out to keep the default):
+ * Options (leave any out to keep the default; with --preset, the preset is the starting point):
+ *   --preset=balanced|classic|peak-hours|swing
  *   --strategy=smc|sr|ema-rsi   --tf=15min|1h|4h|1day   --pairs=EUR/USD,XAU/USD
  *   --sessions=asia,london,newyork,overlap   --weekend=on|off
  *   --atr=14  --buffer=1.5  --rr1=2  --rr2=3  --minrr=2  --spread=10  --expire=48
@@ -23,6 +25,7 @@ import path from "node:path";
 import { evaluate } from "../lib/engine/evaluate";
 import { instrument, toPips } from "../lib/engine/pips";
 import { checkInvariants } from "../lib/engine/risk";
+import { applyPreset, PRESETS, presetById } from "../lib/engine/presets";
 import { DEFAULT_SETTINGS, SettingsSchema, type Settings, type Signal } from "../lib/engine/schema";
 import { updateSignal } from "../lib/engine/tracker";
 import { TF_SECONDS, type Candle, type Timeframe } from "../lib/engine/types";
@@ -39,7 +42,7 @@ const args = new Map(
       return [k, v.join("=")] as const;
     }),
 );
-const KNOWN = ["strategy", "tf", "pairs", "sessions", "weekend", "atr", "buffer", "rr1", "rr2", "minrr", "spread", "expire",
+const KNOWN = ["preset", "strategy", "tf", "pairs", "sessions", "weekend", "atr", "buffer", "rr1", "rr2", "minrr", "spread", "expire",
   "swing", "bos", "ob", "prefer", "zones", "merge", "retest", "wick", "fast", "slow", "rsi", "rsimid", "lookback"];
 const unknown = [...args.keys()].filter((k) => !KNOWN.includes(k));
 if (unknown.length) fail(`Unknown option: --${unknown.join(", --")}. See the top of scripts/backtest-settings.ts.`);
@@ -58,7 +61,12 @@ const num = (k: string) => {
 const list = (k: string) => args.get(k)?.split(",").map((s) => s.trim()).filter(Boolean);
 
 function buildSettings(): Settings {
-  const s = structuredClone(DEFAULT_SETTINGS) as Settings;
+  let s = structuredClone(DEFAULT_SETTINGS) as Settings;
+  if (args.has("preset")) {
+    const p = presetById(args.get("preset")!);
+    if (!p) fail(`Unknown preset "${args.get("preset")}". Use one of: ${PRESETS.map((x) => x.id).join(", ")}.`);
+    s = applyPreset(s, p);
+  }
   if (args.has("strategy")) s.strategy = args.get("strategy") as Settings["strategy"];
   if (args.has("tf")) s.timeframe = args.get("tf") as Settings["timeframe"];
   if (args.has("pairs")) s.pairs = list("pairs")!;

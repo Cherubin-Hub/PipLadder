@@ -1,7 +1,9 @@
 "use client";
 
 import { SettingsSkeleton } from "./LoadingSkeletons";
+import { RecommendedSetups } from "./RecommendedSetups";
 import { useEffect, useId, useState } from "react";
+import { applyPreset } from "@/lib/engine/presets";
 import type { ParamField } from "@/lib/engine/strategies";
 import type { SessionName, Settings, StrategyId } from "@/lib/engine/schema";
 import { TIMEFRAMES } from "@/lib/engine/types";
@@ -36,9 +38,11 @@ const input = "w-full rounded border border-control bg-ink px-2 py-1.5 text-sm p
 
 export function SettingsForm() {
   const [s, setS] = useState<Settings | null>(null);
+  /** What the server has: compared with the form to show unsaved changes. */
+  const [saved, setSaved] = useState<Settings | null>(null);
   const [meta, setMeta] = useState<Meta | null>(null);
   const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [msg, setMsg] = useState<{ kind: "ok" | "info" | "error"; text: string } | null>(null);
 
   const [loadTry, setLoadTry] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -48,6 +52,7 @@ export function SettingsForm() {
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`The server returned an error (HTTP ${r.status}).`))))
       .then((j) => {
         setS(j.settings);
+        setSaved(j.settings);
         setMeta(j.meta);
         setLoadError(null);
       })
@@ -99,6 +104,7 @@ export function SettingsForm() {
         throw new Error(issue ? `${fieldName(issue.path, loadedMeta)}: ${issue.message}` : j.error);
       }
       setS(j.settings);
+      setSaved(j.settings);
       setMsg({ kind: "ok", text: "Settings saved. The engine restarted and is reloading market data." });
     } catch (err) {
       setMsg({ kind: "error", text: `Settings not saved. ${(err as Error).message}` });
@@ -108,6 +114,7 @@ export function SettingsForm() {
   }
 
   const active = meta.strategies.find((x) => x.id === s.strategy)!;
+  const dirty = saved !== null && stableKey(s) !== stableKey(saved);
 
   return (
     <form onSubmit={save} className="mx-auto w-full max-w-4xl px-3 py-6 sm:px-4">
@@ -115,6 +122,22 @@ export function SettingsForm() {
       <p className="mt-1 max-w-[70ch] text-sm text-muted">
         Choose how signals are found and how much risk each one may carry. Saving restarts the engine with the new rules; past signals stay in History.
       </p>
+
+      {/* Recommended setups */}
+      <Section
+        title="Recommended setups"
+        note="Starting points based on common practice in trading guides, tested on real prices. Choosing one fills in Strategy, Risk rules, Trading sessions and Timeframe below; your pairs, price data and AI settings stay as they are. Nothing changes until you save."
+      >
+        <RecommendedSetups
+          form={s}
+          saved={saved}
+          strategyName={(id) => meta.strategies.find((x) => x.id === id)?.name ?? id}
+          onApply={(p) => {
+            setS(applyPreset(s, p));
+            setMsg({ kind: "info", text: `${p.name} is filled in below. Nothing has changed yet: save to restart the engine with it.` });
+          }}
+        />
+      </Section>
 
       {/* Strategy */}
       <Section title="Strategy" note="Only the selected strategy scans the market. Each keeps its own parameters.">
@@ -275,14 +298,32 @@ export function SettingsForm() {
         <button type="submit" disabled={saving} className="min-h-10 rounded bg-entry px-4 font-medium text-ink hover:bg-entry/90 disabled:cursor-not-allowed disabled:opacity-50">
           {saving ? "Saving…" : "Save and restart engine"}
         </button>
-        {msg && (
-          <p role={msg.kind === "error" ? "alert" : "status"} className={`text-sm ${msg.kind === "error" ? "text-short" : "text-long"}`}>
+        {msg ? (
+          <p
+            role={msg.kind === "error" ? "alert" : "status"}
+            className={`text-sm ${msg.kind === "error" ? "text-short" : msg.kind === "ok" ? "text-long" : "text-body"}`}
+          >
             {msg.text}
           </p>
+        ) : (
+          dirty && <p className="text-sm text-entry">Unsaved changes</p>
         )}
       </div>
     </form>
   );
+}
+
+/** Order-independent fingerprint of settings, so reordered keys or lists don't count as changes. */
+function stableKey(x: unknown): string {
+  if (Array.isArray(x)) return `[${x.map(stableKey).sort().join(",")}]`;
+  if (x && typeof x === "object") {
+    const o = x as Record<string, unknown>;
+    return `{${Object.keys(o)
+      .sort()
+      .map((k) => `${k}:${stableKey(o[k])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(x);
 }
 
 function Section({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
