@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { fxStore, useFx } from "@/lib/client/store";
+import { formatPrice } from "@/lib/engine/pips";
 import { PriceChart } from "./PriceChart";
 import { SignalCard } from "./SignalCard";
 import { StatusBar } from "./StatusBar";
@@ -65,9 +66,15 @@ export function Dashboard() {
   }
 
   const activeCount = signals.filter((s) => s.active).length;
+  // Screen readers hear new signals as they arrive (only ones that came in after the page loaded).
+  const newest = signals.find((s) => s.active && !snapshotIds.has(s.id));
+  const announcement = newest
+    ? `New ${newest.direction === "BUY" ? "buy" : "sell"} signal on ${newest.pair}: entry ${formatPrice(newest.pair, newest.entry)}, stop ${formatPrice(newest.pair, newest.stop_loss)}, target 1 ${formatPrice(newest.pair, newest.take_profit_1)}.`
+    : "";
 
   return (
     <div className="flex flex-1 flex-col">
+      <p className="sr-only" role="status" aria-live="polite">{announcement}</p>
       <StatusBar />
       <div className="grid flex-1 grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)_380px]">
         <aside className="border-b border-rule lg:border-b-0 lg:border-r">

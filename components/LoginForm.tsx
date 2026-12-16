@@ -32,11 +32,11 @@ export function LoginForm() {
       <p className="mt-1 text-sm text-muted">This Pip Ladder is private. Sign in with the account created in Supabase.</p>
       <label className="mt-4 block text-sm">
         <span className="text-muted">Email</span>
-        <input name="email" type="email" autoComplete="email" required className="mt-1 w-full rounded border border-rule bg-ink px-3 py-2 text-text outline-none focus:border-entry" />
+        <input name="email" type="email" autoComplete="email" required className="mt-1 w-full rounded border border-control bg-ink px-3 py-2 text-text focus:border-entry" />
       </label>
       <label className="mt-3 block text-sm">
         <span className="text-muted">Password</span>
-        <input name="password" type="password" autoComplete="current-password" required className="mt-1 w-full rounded border border-rule bg-ink px-3 py-2 text-text outline-none focus:border-entry" />
+        <input name="password" type="password" autoComplete="current-password" required className="mt-1 w-full rounded border border-control bg-ink px-3 py-2 text-text focus:border-entry" />
       </label>
       {error && <p className="mt-3 text-sm text-short" role="alert">{error}</p>}
       <button type="submit" disabled={busy} className="mt-4 w-full rounded bg-entry px-3 py-2 font-semibold text-ink disabled:opacity-60">

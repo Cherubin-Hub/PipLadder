@@ -97,7 +97,7 @@ export const SignalCard = memo(function SignalCard({ signal: s, price, selected,
   const statusTone = s.status === "sl" ? "text-short" : s.status.startsWith("tp") ? "text-long" : "text-text";
   return (
     <article
-      className={`relative rounded-md border border-l-[3px] bg-panel transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-entry ${buy ? "border-l-long" : "border-l-short"} ${selected ? "border-y-entry/60 border-r-entry/60" : "border-y-rule border-r-rule hover:border-y-rule-strong hover:border-r-rule-strong"} ${closed ? "opacity-70" : ""}`}
+      className={`relative rounded-md border border-l-[3px] transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-entry ${buy ? "border-l-long" : "border-l-short"} ${selected ? "border-y-entry/60 border-r-entry/60" : "border-y-rule border-r-rule hover:border-y-rule-strong hover:border-r-rule-strong"} ${closed ? "bg-ink" : "bg-panel"}`}
     >
       <div className="px-3 pb-2 pt-3">
         <header className="mb-2 flex items-center gap-2">

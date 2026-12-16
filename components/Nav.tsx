@@ -40,7 +40,7 @@ export function Nav() {
     router.refresh();
   }
   return (
-    <header className="flex items-center gap-3 border-b border-rule bg-panel px-3 py-2 sm:gap-6 sm:px-4">
+    <header className="flex items-center gap-2 border-b border-rule bg-panel px-3 py-2 sm:gap-6 sm:px-4">
       <Link href="/" aria-label="Pip Ladder home" className="flex min-h-10 shrink-0 items-center gap-2 whitespace-nowrap font-semibold tracking-tight">
         <Mark />
         <span className="hidden sm:inline">Pip Ladder</span>
@@ -53,7 +53,7 @@ export function Nav() {
               key={l.href}
               href={l.href}
               aria-current={active ? "page" : undefined}
-              className={`flex min-h-10 items-center rounded px-2.5 sm:px-3 ${active ? "bg-raised text-text" : "text-muted hover:text-text"}`}
+              className={`flex min-h-10 items-center rounded px-2 sm:px-3 ${active ? "bg-raised text-text" : "text-muted hover:text-text"}`}
             >
               {l.label}
             </Link>
@@ -61,7 +61,7 @@ export function Nav() {
         })}
       </nav>
       {AUTH && (
-        <button type="button" onClick={signOut} className="ml-auto min-h-10 shrink-0 whitespace-nowrap rounded px-2.5 text-sm text-muted hover:text-text sm:px-3">
+        <button type="button" onClick={signOut} className="ml-auto min-h-10 shrink-0 whitespace-nowrap rounded px-2 text-sm text-muted hover:text-text sm:px-3">
           Sign out
         </button>
       )}

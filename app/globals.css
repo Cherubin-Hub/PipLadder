@@ -7,6 +7,8 @@
   --color-raised: #1a1e2f;
   --color-rule: #334155;
   --color-rule-strong: #475569;
+  /* Outline of form fields: 3:1 or more against ink and panel (WCAG 1.4.11). */
+  --color-control: #64748b;
   --color-text: #f8fafc;
   --color-body: #cbd5e1;
   --color-muted: #94a3b8;
@@ -23,6 +25,29 @@
 
 html {
   color-scheme: dark;
+  /* Keep keyboard-focused fields clear of the sticky save bar on Settings (WCAG 2.4.11). */
+  scroll-padding-bottom: 5rem;
+}
+
+/* Checkboxes and radios in the app's amber instead of the browser's default blue. */
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--color-entry);
+}
+
+.skip-link {
+  position: absolute;
+  left: 0.5rem;
+  top: -3rem;
+  z-index: 50;
+  padding: 0.5rem 0.75rem;
+  border-radius: 4px;
+  background: var(--color-entry);
+  color: var(--color-ink);
+  font-weight: 600;
+}
+.skip-link:focus {
+  top: 0.5rem;
 }
 
 body {

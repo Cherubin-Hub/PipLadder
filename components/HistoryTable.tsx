@@ -87,7 +87,7 @@ export function HistoryTable() {
   const loading = result?.key !== key && failure?.key !== key;
 
   const s = data?.stats;
-  const select = "rounded border border-rule bg-panel px-2 py-1.5 text-sm";
+  const select = "rounded border border-control bg-panel px-2 py-1.5 text-sm";
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6">

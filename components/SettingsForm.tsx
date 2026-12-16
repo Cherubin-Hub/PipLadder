@@ -31,7 +31,7 @@ const RISK_FIELDS: { key: keyof Settings["risk"]; label: string; help: string; s
   { key: "expiryBars", label: "Expire after (bars)", help: "Open signals close at market after this", step: 1, min: 4, max: 500 },
 ];
 
-const input = "w-full rounded border border-rule bg-ink px-2 py-1.5 text-sm price";
+const input = "w-full rounded border border-control bg-ink px-2 py-1.5 text-sm price";
 
 export function SettingsForm() {
   const [s, setS] = useState<Settings | null>(null);
