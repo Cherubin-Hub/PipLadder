@@ -5,6 +5,7 @@ import { fxStore, useFx } from "@/lib/client/store";
 import { formatPrice } from "@/lib/engine/pips";
 import { PriceChart } from "./PriceChart";
 import { SignalCard } from "./SignalCard";
+import { Skeleton } from "./Skeleton";
 import { StatusBar } from "./StatusBar";
 import { Watchlist } from "./Watchlist";
 import { WatchZones } from "./WatchZones";
@@ -67,20 +68,42 @@ export function Dashboard() {
     [showChart],
   );
 
-  if (!ready) {
+  if (!ready && loadError) {
     return (
       <div className="flex flex-1 items-center justify-center p-6">
-        {loadError ? (
-          <div role="alert" className="max-w-md rounded-md border border-short/60 bg-panel p-4">
-            <h1 className="font-semibold">Can&apos;t load the dashboard</h1>
-            <p className="mt-1 text-sm text-body">{loadError.message} Pip Ladder keeps retrying on its own.</p>
-            <button type="button" onClick={() => fxStore.retryNow()} className="mt-3 min-h-10 rounded border border-rule px-3 text-sm hover:border-rule-strong">
-              Try again now
-            </button>
+        <div role="alert" className="max-w-md rounded-md border border-short/60 bg-panel p-4">
+          <h1 className="font-semibold">Can&apos;t load the dashboard</h1>
+          <p className="mt-1 text-sm text-body">{loadError.message} Pip Ladder keeps retrying on its own.</p>
+          <button type="button" onClick={() => fxStore.retryNow()} className="mt-3 min-h-10 rounded border border-rule px-3 text-sm hover:border-muted">
+            Try again now
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!ready) {
+    // Same three columns as the loaded dashboard, so nothing jumps when data arrives.
+    return (
+      <div className="flex flex-1 flex-col" aria-busy="true">
+        <p role="status" className="sr-only">Loading the dashboard…</p>
+        <div className="flex gap-4 border-b border-rule px-3 py-3 sm:px-4">
+          <Skeleton className="h-4 w-56" />
+          <Skeleton className="hidden h-4 w-40 sm:block" />
+        </div>
+        <div className="grid flex-1 grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)_380px]">
+          <div className="flex gap-2 overflow-hidden border-b border-rule p-3 lg:flex-col lg:border-b-0 lg:border-r">
+            {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-12 w-[190px] shrink-0 lg:w-full" />)}
           </div>
-        ) : (
-          <p role="status" className="text-muted">Loading the dashboard…</p>
-        )}
+          <div className="flex min-h-[340px] flex-col gap-3 px-3 py-3 sm:min-h-[420px] sm:px-4">
+            <Skeleton className="h-5 w-32" />
+            <Skeleton className="min-h-[280px] flex-1" />
+          </div>
+          <div className="flex flex-col gap-2 border-t border-rule p-3 lg:border-l lg:border-t-0">
+            <Skeleton className="h-5 w-24" />
+            {[0, 1].map((i) => <Skeleton key={i} className="h-40 w-full" />)}
+          </div>
+        </div>
       </div>
     );
   }
@@ -104,7 +127,7 @@ export function Dashboard() {
         </aside>
 
         <section ref={chartRef} className="flex min-h-[340px] scroll-mt-2 flex-col sm:min-h-[420px]" aria-label={`${selectedPair ?? "Price"} chart`}>
-          <div className="flex items-baseline gap-3 px-4 pb-1 pt-3">
+          <div className="flex items-baseline gap-3 px-3 pb-1 pt-3 sm:px-4">
             <h1 className="text-lg font-semibold tracking-tight">{selectedPair}</h1>
             {focus ? (
               <span className="text-sm text-muted">
@@ -120,7 +143,7 @@ export function Dashboard() {
         <aside className="flex flex-col border-t lg:max-h-[calc(100vh-120px)] border-rule lg:border-l lg:border-t-0" aria-label="Watch zones and signals">
           {wide && zonesPanel}
           <div className="flex items-center gap-2 px-3 pb-2 pt-3">
-            <h2 className="font-semibold">Signals</h2>
+            <h2 className="text-sm font-semibold">Signals</h2>
             <span className="text-xs text-muted">{activeCount} open</span>
             <div className="ml-auto flex rounded border border-rule text-xs" role="group" aria-label="Show signals for">
               {(["all", "pair"] as const).map((v) => (
@@ -129,7 +152,7 @@ export function Dashboard() {
                   type="button"
                   onClick={() => setScope(v)}
                   aria-pressed={scope === v}
-                  className={`min-h-10 px-3 lg:min-h-8 ${scope === v ? "bg-raised text-text" : "text-muted"}`}
+                  className={`min-h-10 px-3 lg:min-h-8 ${scope === v ? "bg-raised text-text" : "text-muted hover:text-text"}`}
                 >
                   {v === "all" ? "All pairs" : selectedPair}
                 </button>
@@ -139,8 +162,14 @@ export function Dashboard() {
           <div className="flex flex-1 flex-col gap-2 px-3 pb-3 lg:overflow-y-auto">
             {list.length === 0 ? (
               <p className="rounded-md border border-dashed border-rule p-4 text-sm text-muted">
-                No signals yet. The engine checks every pair when a bar closes; each pair&apos;s last result shows in the watchlist.
-                Signals only fire inside the sessions you enabled in Settings.
+                {scope === "pair" && signals.length > 0 ? (
+                  <>No signals on {selectedPair} yet. Choose All pairs to see the others.</>
+                ) : (
+                  <>
+                    No signals yet. The engine checks every pair when a bar closes; each pair&apos;s last result shows in the watchlist.
+                    Signals only fire inside the sessions you enabled in Settings.
+                  </>
+                )}
               </p>
             ) : (
               list.map((s) => (

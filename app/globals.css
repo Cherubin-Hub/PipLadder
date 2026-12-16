@@ -33,6 +33,32 @@ html {
 input[type="checkbox"],
 input[type="radio"] {
   accent-color: var(--color-entry);
+  width: 1rem;
+  height: 1rem;
+}
+
+/* One hover/press timing for every control. The reduced-motion rule below switches it off. */
+a,
+button,
+select,
+input,
+label {
+  transition-property: color, background-color, border-color, opacity;
+  transition-duration: 120ms;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Browser surfaces in the palette instead of system defaults. */
+html {
+  scrollbar-color: var(--color-rule-strong) transparent;
+}
+::selection {
+  background: rgb(245 158 11 / 0.35);
+  color: var(--color-text);
+}
+input,
+textarea {
+  caret-color: var(--color-entry);
 }
 
 .skip-link {

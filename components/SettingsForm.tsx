@@ -1,5 +1,6 @@
 "use client";
 
+import { Skeleton } from "./Skeleton";
 import { useEffect, useId, useState } from "react";
 import type { ParamField } from "@/lib/engine/strategies";
 import type { SessionName, Settings, StrategyId } from "@/lib/engine/schema";
@@ -31,7 +32,7 @@ const RISK_FIELDS: { key: keyof Settings["risk"]; label: string; help: string; s
   { key: "expiryBars", label: "Expire after (bars)", help: "Open signals close at market after this", step: 1, min: 4, max: 500 },
 ];
 
-const input = "w-full rounded border border-control bg-ink px-2 py-1.5 text-sm price";
+const input = "w-full rounded border border-control bg-ink px-2 py-1.5 text-sm price hover:border-muted";
 
 export function SettingsForm() {
   const [s, setS] = useState<Settings | null>(null);
@@ -55,7 +56,7 @@ export function SettingsForm() {
 
   if (!s || !meta) {
     return (
-      <div className="mx-auto w-full max-w-4xl px-4 py-6">
+      <div className="mx-auto w-full max-w-4xl px-3 py-6 sm:px-4">
         <h1 className="text-xl font-semibold tracking-tight">Settings</h1>
         {loadError ? (
           <div role="alert" className="mt-4 max-w-md rounded-md border border-short/60 bg-panel p-4">
@@ -66,13 +67,17 @@ export function SettingsForm() {
                 setLoadError(null);
                 setLoadTry((n) => n + 1);
               }}
-              className="mt-3 min-h-10 rounded border border-rule px-3 text-sm hover:border-rule-strong"
+              className="mt-3 min-h-10 rounded border border-rule px-3 text-sm hover:border-muted"
             >
               Try again
             </button>
           </div>
         ) : (
-          <p role="status" className="mt-4 text-muted">Loading settings…</p>
+          <div aria-busy="true">
+            <p role="status" className="sr-only">Loading settings…</p>
+            <Skeleton className="mt-2 h-4 w-full max-w-[60ch]" />
+            {[0, 1, 2].map((i) => <Skeleton key={i} className="mt-6 h-40 w-full" />)}
+          </div>
         )}
       </div>
     );
@@ -109,7 +114,7 @@ export function SettingsForm() {
   const active = meta.strategies.find((x) => x.id === s.strategy)!;
 
   return (
-    <form onSubmit={save} className="mx-auto w-full max-w-4xl px-4 py-6">
+    <form onSubmit={save} className="mx-auto w-full max-w-4xl px-3 py-6 sm:px-4">
       <h1 className="text-xl font-semibold tracking-tight">Settings</h1>
       <p className="mt-1 max-w-[70ch] text-sm text-muted">
         Choose how signals are found and how much risk each one may carry. Saving restarts the engine with the new rules; past signals stay in History.
@@ -266,7 +271,7 @@ export function SettingsForm() {
       </Section>
 
       <div className="sticky bottom-0 mt-6 flex flex-wrap items-center gap-4 border-t border-rule bg-ink py-3">
-        <button type="submit" disabled={saving} className="rounded bg-entry px-4 py-2 font-medium text-ink disabled:opacity-60">
+        <button type="submit" disabled={saving} className="min-h-10 rounded bg-entry px-4 font-medium text-ink hover:bg-entry/90 disabled:cursor-not-allowed disabled:opacity-50">
           {saving ? "Saving…" : "Save and restart engine"}
         </button>
         {msg && (
@@ -294,7 +299,7 @@ function Field({ label, help, children }: { label: string; help?: string; childr
     <label className="flex flex-col gap-1 text-sm">
       <span>{label}</span>
       {children}
-      {help && <span className="text-[11px] text-muted">{help}</span>}
+      {help && <span className="text-xs text-muted">{help}</span>}
     </label>
   );
 }

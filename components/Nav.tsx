@@ -29,8 +29,8 @@ export function Nav() {
   const router = useRouter();
   if (path === "/login") {
     return (
-      <header className="flex items-center gap-6 border-b border-rule bg-panel px-4 py-2.5">
-        <span className="flex items-center gap-2 font-semibold tracking-tight"><Mark />Pip Ladder</span>
+      <header className="flex items-center gap-2 border-b border-rule bg-panel px-3 py-2 sm:px-4">
+        <span className="flex min-h-10 items-center gap-2 font-semibold tracking-tight"><Mark />Pip Ladder</span>
       </header>
     );
   }

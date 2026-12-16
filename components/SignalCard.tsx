@@ -4,22 +4,7 @@ import { DirectionArrow } from "@/components/DirectionMark";
 import { memo } from "react";
 import { formatPrice, toPips } from "@/lib/engine/pips";
 import type { Signal } from "@/lib/engine/schema";
-
-const STRATEGY_NAME: Record<Signal["strategy"], string> = {
-  "ema-rsi": "EMA cross + RSI",
-  sr: "Support/resistance",
-  smc: "Smart money",
-};
-
-const STATUS_TEXT: Record<Signal["status"], string> = {
-  pending: "Pending",
-  cancelled: "Cancelled",
-  open: "Open",
-  tp1: "TP1 hit",
-  tp2: "TP2 hit",
-  sl: "Stopped out",
-  expired: "Expired",
-};
+import { STATUS_TEXT, STRATEGY_NAME, sessionText, setupText } from "@/lib/client/labels";
 
 function timeAgo(iso: string, now: number) {
   const s = Math.max(0, now - Date.parse(iso) / 1000);
@@ -66,7 +51,7 @@ function Levels({ s, price }: { s: Signal; price: number | null }) {
                   <span className={entry ? "text-entry" : "text-muted"}>{r.label}</span>
                 </span>
               </th>
-              <td className={`price py-1 ${now ? "text-[13px]" : "text-base font-medium"} ${entry ? "text-entry" : now ? "" : "text-text"}`}>
+              <td className={`price py-1 ${now ? "text-sm" : "text-base font-medium"} ${entry ? "text-entry" : now ? "" : "text-text"}`}>
                 {f(r.v)}
               </td>
               <td className="price py-1 pr-2 text-right text-xs text-muted">
@@ -102,7 +87,7 @@ export const SignalCard = memo(function SignalCard({ signal: s, price, selected,
       <div className="px-3 pb-2 pt-3">
         <header className="mb-2 flex items-center gap-2">
           <span
-            className={`inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-[13px] font-semibold text-ink ${buy ? "bg-long" : "bg-short"} ${fresh ? "arrive" : ""}`}
+            className={`inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-sm font-semibold text-ink ${buy ? "bg-long" : "bg-short"} ${fresh ? "arrive" : ""}`}
           >
             <DirectionArrow buy={buy} />
             {buy ? "Buy" : "Sell"}
@@ -134,9 +119,9 @@ export const SignalCard = memo(function SignalCard({ signal: s, price, selected,
       </div>
 
       <div className="border-t border-rule px-3 py-2">
-        <p className={`text-[13px] leading-relaxed text-body ${selected ? "" : "line-clamp-3"}`}>{s.confidence_reason}</p>
-        <p className="mt-1 text-[11px] text-muted">
-          {STRATEGY_NAME[s.strategy]}, {s.setup.replace("-", " ")} setup, {s.session.replaceAll("-", " ")}.{" "}
+        <p className={`text-sm leading-relaxed text-body ${selected ? "" : "line-clamp-3"}`}>{s.confidence_reason}</p>
+        <p className="mt-1 text-xs text-muted">
+          {STRATEGY_NAME[s.strategy]}, {setupText(s.setup)} setup, {sessionText(s.session)}.{" "}
           {s.reason_source === "template"
             ? "Rule-based explanation."
             : `Explanation written by ${s.reason_source === "gemini" ? "Gemini" : "Claude"}; levels computed by rules.`}

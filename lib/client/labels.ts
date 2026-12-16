@@ -1,0 +1,38 @@
+import type { Signal } from "@/lib/engine/schema";
+
+// One wording for each code, shared by the dashboard, the status bar and History.
+
+export const STRATEGY_NAME: Record<Signal["strategy"], string> = {
+  "ema-rsi": "EMA cross + RSI",
+  sr: "Support/resistance",
+  smc: "Smart money",
+};
+
+export const STATUS_TEXT: Record<Signal["status"], string> = {
+  pending: "Pending",
+  cancelled: "Cancelled",
+  open: "Open",
+  tp1: "TP1 hit",
+  tp2: "TP2 hit",
+  sl: "Stopped out",
+  expired: "Expired",
+};
+
+const SETUP_TEXT: Record<string, string> = {
+  ob: "order block",
+  fvg: "fair value gap",
+  "breakout-retest": "breakout and retest",
+  rejection: "rejection",
+  "ema-cross": "EMA cross",
+};
+
+const SESSION_TEXT: Record<string, string> = {
+  london: "London session",
+  newyork: "New York session",
+  "london-ny-overlap": "London/New York overlap",
+  asia: "Asia session",
+  "off-session": "outside the main sessions",
+};
+
+export const setupText = (code: string) => SETUP_TEXT[code] ?? code.replaceAll("-", " ");
+export const sessionText = (code: string) => SESSION_TEXT[code] ?? code.replaceAll("-", " ");

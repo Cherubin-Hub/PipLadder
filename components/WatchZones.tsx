@@ -27,7 +27,7 @@ const ZoneRow = memo(function ZoneRow({ z, price, tf, now, selected, onSelect }:
         className={`relative rounded-md border border-l-[3px] px-3 py-2 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-entry ${buy ? "border-l-long" : "border-l-short"} ${selected ? "border-y-entry/60 border-r-entry/60 bg-raised/50" : "border-y-rule border-r-rule hover:border-y-rule-strong hover:border-r-rule-strong"}`}
     >
         <div className="flex items-center gap-2">
-          <span className={`inline-flex items-center gap-1 text-[13px] font-semibold ${buy ? "text-long" : "text-short"}`}>
+          <span className={`inline-flex items-center gap-1 text-sm font-semibold ${buy ? "text-long" : "text-short"}`}>
             <DirectionArrow buy={buy} />
             {buy ? "Buy zone" : "Sell zone"}
           </span>
@@ -44,19 +44,19 @@ const ZoneRow = memo(function ZoneRow({ z, price, tf, now, selected, onSelect }:
         <dl className="mt-1.5 grid grid-cols-3 gap-2 text-xs">
           <div>
             <dt className="text-muted">{touched ? "Touched" : "Touch"}</dt>
-            <dd className="price text-[13px] text-body">{f(z.mid)}</dd>
+            <dd className="price text-sm text-body">{f(z.mid)}</dd>
           </div>
           <div>
             <dt className="text-muted">Close {buy ? "above" : "below"}</dt>
-            <dd className="price text-[13px] text-body">{f(z.closeBeyond)}</dd>
+            <dd className="price text-sm text-body">{f(z.closeBeyond)}</dd>
           </div>
           <div>
             <dt className="text-muted">Stop near</dt>
-            <dd className="price text-[13px] text-body">{f(z.stopIfTriggered)}</dd>
+            <dd className="price text-sm text-body">{f(z.stopIfTriggered)}</dd>
           </div>
         </dl>
 
-        <p className="mt-1.5 text-[11px] text-muted">
+        <p className="mt-1.5 text-xs text-muted">
           {touched
             ? `Decided when this ${tfName} candle closes.`
             : `Fires if a ${tfName} candle touches the zone and closes ${buy ? "above" : "below"} the line.`}{" "}
@@ -91,7 +91,7 @@ export function WatchZones({ selectedPair, onSelect }: { selectedPair: string | 
   return (
     <section aria-label="Watch zones" className="border-rule lg:border-b">
       <div className="flex items-center gap-2 px-3 pb-2 pt-3">
-        <h2 className="font-semibold">Watch zones</h2>
+        <h2 className="text-sm font-semibold">Watch zones</h2>
         {strategy === "smc" && <span className="text-xs text-muted">{zones.length} near price</span>}
         <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="ml-auto min-h-10 rounded border border-rule px-3 text-xs text-muted hover:text-text lg:min-h-8">
           {open ? "Hide" : "Show"}
@@ -115,7 +115,7 @@ export function WatchZones({ selectedPair, onSelect }: { selectedPair: string | 
                   <ZoneRow key={z.key} z={z} price={price} tf={tf} now={now} selected={z.pair === selectedPair} onSelect={onSelect} />
                 ))}
               </ul>
-              <p className="mt-2 text-[11px] leading-relaxed text-muted">
+              <p className="mt-2 text-xs leading-relaxed text-muted">
                 Levels to watch, not trades. In the 1-hour backtest about 1 in 5 zones became a signal, and nearly every signal came from a zone listed here first.
               </p>
             </>

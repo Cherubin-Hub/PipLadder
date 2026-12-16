@@ -5,12 +5,12 @@ import { useEffect, useState } from "react";
 import { formatPrice } from "@/lib/engine/pips";
 import type { Signal } from "@/lib/engine/schema";
 import type { Stats } from "@/lib/engine/tracker";
+import { STATUS_TEXT, STRATEGY_NAME, setupText } from "@/lib/client/labels";
+import { Skeleton } from "./Skeleton";
 
 const STRATEGIES = [
   { id: "", label: "All strategies" },
-  { id: "ema-rsi", label: "EMA cross + RSI" },
-  { id: "sr", label: "Support/resistance" },
-  { id: "smc", label: "Smart money" },
+  ...(Object.entries(STRATEGY_NAME) as [string, string][]).map(([id, label]) => ({ id, label })),
 ];
 const STATUSES = [
   { id: "", label: "Any outcome" },
@@ -25,7 +25,6 @@ const SOURCES = [
   { id: "demo", label: "Demo (simulated)" },
   { id: "", label: "All sources" },
 ];
-const OUTCOME: Record<Signal["status"], string> = { pending: "Pending", cancelled: "Cancelled", open: "Open", tp1: "TP1", tp2: "TP2", sl: "Stopped", expired: "Expired" };
 
 export function HistoryTable() {
   const [pair, setPair] = useState("");
@@ -87,17 +86,21 @@ export function HistoryTable() {
   const loading = result?.key !== key && failure?.key !== key;
 
   const s = data?.stats;
-  const select = "rounded border border-control bg-panel px-2 py-1.5 text-sm";
+  const select = "rounded border border-control bg-panel px-2 py-1.5 text-sm hover:border-muted";
+  const filtered = pair !== "" || strategy !== "" || status !== "" || feed !== "twelvedata";
+  const emptyText = filtered
+    ? "No signals match these filters. Change a filter, or wait for the engine to find new signals."
+    : "No live signals yet. The engine adds them here as it finds setups.";
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-6">
+    <div className="mx-auto w-full max-w-6xl px-3 py-6 sm:px-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-semibold tracking-tight">Signal history</h1>
         <button
           type="button"
           onClick={clearHistory}
           disabled={clearing || !data?.stats.total}
-          className="rounded border border-rule px-3 py-1.5 text-sm text-muted hover:border-short hover:text-short disabled:opacity-50"
+          className="min-h-10 rounded border border-rule px-3 text-sm text-muted hover:border-short hover:text-short lg:min-h-8 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {clearing ? "Clearing…" : "Clear history"}
         </button>
@@ -147,9 +150,21 @@ export function HistoryTable() {
       {error && <p className="mt-4 text-sm text-short" role="alert">{error}</p>}
 
       {loading && (
-        <p role="status" className="mt-4 text-sm text-muted">
+        <p role="status" className={data ? "mt-4 text-sm text-muted" : "sr-only"}>
           {data ? "Updating…" : "Loading signals…"}
         </p>
+      )}
+
+      {loading && !data && (
+        <div aria-hidden>
+          <div className="mt-4 flex flex-col gap-2 md:hidden">
+            {[0, 1, 2].map((i) => <Skeleton key={i} className="h-28 w-full" />)}
+          </div>
+          <div className="mt-4 hidden flex-col gap-3 rounded-md border border-rule p-3 md:flex">
+            <Skeleton className="h-4 w-full" />
+            {[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-5 w-full opacity-60" />)}
+          </div>
+        </div>
       )}
 
       {/* Phones: one card per signal, so the levels are visible without sideways scrolling. */}
@@ -182,18 +197,18 @@ export function HistoryTable() {
               </dl>
               <div className="mt-2 flex items-baseline gap-2 text-xs">
                 <span className={x.status === "sl" ? "text-short" : x.status.startsWith("tp") ? "text-long" : "text-muted"}>
-                  {OUTCOME[x.status]}{x.active && x.status === "tp1" ? " (running)" : ""}
+                  {STATUS_TEXT[x.status]}{x.active && x.status === "tp1" ? " (running)" : ""}
                 </span>
                 <span className="price">{x.result_r !== null && !x.active ? `${x.result_r > 0 ? "+" : ""}${x.result_r}R` : ""}</span>
                 <span className="ml-auto text-muted">
-                  {STRATEGIES.find((o) => o.id === x.strategy)?.label}, confidence {Math.round(x.confidence_score * 100)}
+                  {STRATEGY_NAME[x.strategy]}, confidence {Math.round(x.confidence_score * 100)}%
                 </span>
               </div>
             </li>
           );
         })}
         {data && data.signals.length === 0 && (
-          <li className="rounded-md border border-dashed border-rule p-4 text-sm text-muted">No signals match these filters. Change a filter, or wait for the engine to find new signals.</li>
+          <li className="rounded-md border border-dashed border-rule p-4 text-sm text-muted">{emptyText}</li>
         )}
       </ul>
 
@@ -220,17 +235,17 @@ export function HistoryTable() {
                 <td className="price whitespace-nowrap px-3 py-2 text-muted">{x.created_at.slice(0, 16).replace("T", " ")}</td>
                 <td className="px-3 py-2">
                   {x.pair} <span className="text-xs text-muted">{x.timeframe}</span>
-                  {x.feed === "demo" && <span className="ml-1.5 rounded border border-rule px-1 text-[10px] uppercase tracking-wide text-muted">Demo</span>}
+                  {x.feed === "demo" && <span className="ml-1.5 rounded border border-rule px-1 text-xs text-muted">Demo</span>}
                 </td>
                 <td className={`px-3 py-2 font-medium ${x.direction === "BUY" ? "text-long" : "text-short"}`}><span className="inline-flex items-center gap-1.5"><DirectionArrow buy={x.direction === "BUY"} />{x.direction === "BUY" ? "Buy" : "Sell"}</span></td>
-                <td className="px-3 py-2 text-muted" title={x.confidence_reason}>{STRATEGIES.find((o) => o.id === x.strategy)?.label} · {x.setup}</td>
+                <td className="px-3 py-2 text-muted" title={x.confidence_reason}>{STRATEGY_NAME[x.strategy]}, {setupText(x.setup)}</td>
                 <td className="price px-3 py-2 text-right text-entry">{formatPrice(x.pair, x.entry)}</td>
                 <td className="price px-3 py-2 text-right">{formatPrice(x.pair, x.stop_loss)}</td>
                 <td className="price px-3 py-2 text-right">{formatPrice(x.pair, x.take_profit_1)}</td>
                 <td className="price px-3 py-2 text-right">{formatPrice(x.pair, x.take_profit_2)}</td>
-                <td className="price px-3 py-2 text-right">{Math.round(x.confidence_score * 100)}</td>
+                <td className="price px-3 py-2 text-right">{Math.round(x.confidence_score * 100)}%</td>
                 <td className={`px-3 py-2 ${x.status === "sl" ? "text-short" : x.status.startsWith("tp") ? "text-long" : "text-muted"}`}>
-                  {OUTCOME[x.status]}{x.active && x.status === "tp1" ? " (running)" : ""}
+                  {STATUS_TEXT[x.status]}{x.active && x.status === "tp1" ? " (running)" : ""}
                 </td>
                 <td className="price px-3 py-2 text-right">{x.result_r !== null && !x.active ? `${x.result_r > 0 ? "+" : ""}${x.result_r}R` : "–"}</td>
               </tr>
@@ -238,7 +253,7 @@ export function HistoryTable() {
           </tbody>
         </table>
         {data && data.signals.length === 0 && (
-          <p className="p-6 text-center text-sm text-muted">No signals match these filters. Change a filter, or wait for the engine to find new signals.</p>
+          <p className="p-6 text-center text-sm text-muted">{emptyText}</p>
         )}
       </div>
     </div>

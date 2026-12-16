@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import { fxStore, useFx } from "@/lib/client/store";
-
-const STRATEGY_NAME = { "ema-rsi": "EMA cross + RSI", sr: "Support/resistance", smc: "Smart money" } as const;
+import { STRATEGY_NAME } from "@/lib/client/labels";
 
 export function StatusBar() {
   const stats = useFx((s) => s.stats);
@@ -59,7 +58,7 @@ export function StatusBar() {
             onClick={scanNow}
             disabled={scanning}
             title="Runs the hourly scan now. Uses one Twelve Data credit per pair."
-            className="min-h-10 rounded border border-rule px-3 text-xs text-muted hover:text-text disabled:opacity-50 lg:min-h-8"
+            className="min-h-10 rounded border border-rule px-3 text-xs text-muted hover:text-text disabled:cursor-not-allowed disabled:opacity-50 lg:min-h-8"
           >
             {scanning ? "Scanning…" : "Scan now"}
           </button>
