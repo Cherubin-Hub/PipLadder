@@ -67,6 +67,8 @@ export function PriceChart({ pair, focus, zones }: Props) {
       rightPriceScale: { borderColor: C.rule },
       timeScale: { borderColor: C.rule, timeVisible: true, secondsVisible: false, rightOffset: 6 },
       crosshair: { vertLine: { color: "#475569" }, horzLine: { color: "#475569" } },
+      // On touch screens a vertical swipe over the chart scrolls the page; horizontal drags still pan.
+      handleScroll: { vertTouchDrag: false },
     });
     candles.current = ch.addSeries(CandlestickSeries, {
       // Filled up-candles, hollow down-candles: direction reads by shape as well as colour.
@@ -209,7 +211,7 @@ export function PriceChart({ pair, focus, zones }: Props) {
     .join("; ");
 
   return (
-    <div className="relative h-full min-h-[360px] w-full" role="img" aria-label={summary}>
+    <div className="relative h-full min-h-[280px] w-full sm:min-h-[360px]" role="img" aria-label={summary}>
       <div ref={box} className="absolute inset-0" />
       {emaLabel && (
         <div className="pointer-events-none absolute left-3 top-2 z-10 flex gap-3 text-xs text-muted">

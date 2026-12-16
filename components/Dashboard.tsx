@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { fxStore, useFx } from "@/lib/client/store";
 import { formatPrice } from "@/lib/engine/pips";
 import { PriceChart } from "./PriceChart";
@@ -9,7 +9,18 @@ import { StatusBar } from "./StatusBar";
 import { Watchlist } from "./Watchlist";
 import { WatchZones } from "./WatchZones";
 
+// The three-column layout starts at Tailwind's lg breakpoint.
+const WIDE = "(min-width: 1024px)";
+function subscribeWide(onChange: () => void) {
+  const mq = window.matchMedia(WIDE);
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
+}
+
 export function Dashboard() {
+  // Phones and tablets list signals before watch zones. Rendering in that order (rather than CSS `order`)
+  // keeps keyboard and screen-reader order the same as what is on screen.
+  const wide = useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE).matches, () => true);
   useEffect(() => fxStore.connect(), []);
   const ready = useFx((s) => s.ready);
   const loadError = useFx((s) => s.loadError);
@@ -37,14 +48,23 @@ export function Dashboard() {
     signals.find((s) => s.pair === selectedPair && s.active) ??
     null;
 
+  const chartRef = useRef<HTMLElement>(null);
+  // Below lg the chart sits above the lists, so bring it into view when a card or zone is picked.
+  const showChart = useCallback(() => {
+    if (window.matchMedia(WIDE).matches) return;
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    chartRef.current?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
+  }, []);
+
   const onSelect = useCallback(
     (id: string) => {
       const s = fxStore.get().signals.find((x) => x.id === id);
       if (!s) return;
       setPair(s.pair);
       setFocusId(id);
+      showChart();
     },
-    [],
+    [showChart],
   );
 
   if (!ready) {
@@ -72,6 +92,8 @@ export function Dashboard() {
     ? `New ${newest.direction === "BUY" ? "buy" : "sell"} signal on ${newest.pair}: entry ${formatPrice(newest.pair, newest.entry)}, stop ${formatPrice(newest.pair, newest.stop_loss)}, target 1 ${formatPrice(newest.pair, newest.take_profit_1)}.`
     : "";
 
+  const zonesPanel = <WatchZones selectedPair={selectedPair} onSelect={(p) => { setPair(p); setFocusId(null); showChart(); }} />;
+
   return (
     <div className="flex flex-1 flex-col">
       <p className="sr-only" role="status" aria-live="polite">{announcement}</p>
@@ -81,7 +103,7 @@ export function Dashboard() {
           <Watchlist selected={selectedPair ?? ""} onSelect={(p) => { setPair(p); setFocusId(null); }} />
         </aside>
 
-        <section className="flex min-h-[420px] flex-col" aria-label={`${selectedPair ?? "Price"} chart`}>
+        <section ref={chartRef} className="flex min-h-[340px] scroll-mt-2 flex-col sm:min-h-[420px]" aria-label={`${selectedPair ?? "Price"} chart`}>
           <div className="flex items-baseline gap-3 px-4 pb-1 pt-3">
             <h1 className="text-lg font-semibold tracking-tight">{selectedPair}</h1>
             {focus ? (
@@ -96,7 +118,7 @@ export function Dashboard() {
         </section>
 
         <aside className="flex flex-col border-t lg:max-h-[calc(100vh-120px)] border-rule lg:border-l lg:border-t-0" aria-label="Watch zones and signals">
-          <WatchZones selectedPair={selectedPair} onSelect={(p) => { setPair(p); setFocusId(null); }} />
+          {wide && zonesPanel}
           <div className="flex items-center gap-2 px-3 pb-2 pt-3">
             <h2 className="font-semibold">Signals</h2>
             <span className="text-xs text-muted">{activeCount} open</span>
@@ -134,6 +156,7 @@ export function Dashboard() {
               ))
             )}
           </div>
+          {!wide && <div className="border-t border-rule">{zonesPanel}</div>}
         </aside>
       </div>
     </div>

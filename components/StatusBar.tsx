@@ -33,7 +33,7 @@ export function StatusBar() {
   const clock = status ? new Date(status.clock * 1000).toUTCString().slice(5, 22) + " UTC" : "";
 
   return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-1 border-b border-rule px-4 py-2 text-sm">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-rule px-3 py-2 text-sm sm:gap-x-6 sm:px-4">
       <span className="flex items-center gap-2">
         <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden />
         <span className="text-muted">

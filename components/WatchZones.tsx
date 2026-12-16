@@ -89,7 +89,7 @@ export function WatchZones({ selectedPair, onSelect }: { selectedPair: string | 
   }, [pairs]);
 
   return (
-    <section aria-label="Watch zones" className="border-b border-rule">
+    <section aria-label="Watch zones" className="border-rule lg:border-b">
       <div className="flex items-center gap-2 px-3 pb-2 pt-3">
         <h2 className="font-semibold">Watch zones</h2>
         {strategy === "smc" && <span className="text-xs text-muted">{zones.length} near price</span>}
