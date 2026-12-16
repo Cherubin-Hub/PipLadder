@@ -1,5 +1,6 @@
 "use client";
 
+import { DirectionArrow } from "@/components/DirectionMark";
 import { formatPrice } from "@/lib/engine/pips";
 import { useFx } from "@/lib/client/store";
 
@@ -26,12 +27,13 @@ export function Watchlist({ selected, onSelect }: Props) {
                 type="button"
                 onClick={() => onSelect(p.pair)}
                 aria-current={isSel ? "true" : undefined}
-                className={`flex w-full flex-col gap-0.5 border-l-2 px-3 py-2 text-left ${isSel ? "border-brass bg-raised" : "border-transparent hover:bg-raised/60"}`}
+                className={`flex w-full flex-col gap-0.5 border-l-2 px-3 py-2 text-left ${isSel ? "border-entry bg-raised" : "border-transparent hover:bg-raised/60"}`}
               >
                 <span className="flex items-center gap-2">
                   <span className="font-medium">{p.pair}</span>
                   {open && (
-                    <span className={`rounded px-1.5 text-[11px] font-semibold text-ink ${open.direction === "BUY" ? "bg-long" : "bg-short"}`}>
+                    <span className={`inline-flex items-center gap-1 rounded px-1.5 text-[11px] font-semibold text-ink ${open.direction === "BUY" ? "bg-long" : "bg-short"}`}>
+                      <DirectionArrow buy={open.direction === "BUY"} />
                       {open.direction === "BUY" ? "Buy" : "Sell"}
                     </span>
                   )}

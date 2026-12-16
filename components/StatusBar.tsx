@@ -29,7 +29,7 @@ export function StatusBar() {
     }
   }
 
-  const dot = !connected ? "bg-short" : status?.level === "error" ? "bg-short" : status?.level === "warn" ? "bg-brass" : "bg-long";
+  const dot = !connected ? "bg-short" : status?.level === "error" ? "bg-short" : status?.level === "warn" ? "bg-entry" : "bg-long";
   const clock = status ? new Date(status.clock * 1000).toUTCString().slice(5, 22) + " UTC" : "";
 
   return (
@@ -66,7 +66,7 @@ export function StatusBar() {
         </span>
       )}
       {status && status.level !== "ok" && (
-        <span className={`basis-full text-xs ${status.level === "error" ? "text-short" : "text-brass"}`} role="status">
+        <span className={`basis-full text-xs ${status.level === "error" ? "text-short" : "text-entry"}`} role="status">
           {status.message}
         </span>
       )}

@@ -1,5 +1,6 @@
 "use client";
 
+import { DirectionArrow } from "@/components/DirectionMark";
 import Link from "next/link";
 import { memo, useMemo, useState } from "react";
 import { useFx } from "@/lib/client/store";
@@ -26,10 +27,11 @@ const ZoneRow = memo(function ZoneRow({ z, price, tf, now, selected, onSelect }:
         type="button"
         onClick={() => onSelect(z.pair)}
         aria-pressed={selected}
-        className={`block w-full rounded-md border px-2.5 py-2 text-left transition-colors ${selected ? "border-brass/60 bg-raised/60" : "border-rule hover:border-[#35506a]"}`}
+        className={`block w-full rounded-md border px-2.5 py-2 text-left transition-colors ${selected ? "border-entry/60 bg-raised/60" : "border-rule hover:border-rule-strong"}`}
       >
         <div className="flex items-center gap-2 text-xs">
-          <span className={`rounded border px-1.5 py-px font-semibold ${buy ? "border-long/70 text-long" : "border-short/70 text-short"}`}>
+          <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-px font-semibold ${buy ? "border-long/70 text-long" : "border-short/70 text-short"}`}>
+            <DirectionArrow buy={buy} />
             {buy ? "Buy zone" : "Sell zone"}
           </span>
           <span className="text-sm font-semibold text-text">{z.pair}</span>
@@ -38,11 +40,11 @@ const ZoneRow = memo(function ZoneRow({ z, price, tf, now, selected, onSelect }:
         </div>
         <div className="mt-1.5 flex items-baseline gap-2">
           <span className="price text-[13px] text-text">{f(z.lo)} – {f(z.hi)}</span>
-          <span className={`ml-auto text-xs ${touched ? "text-brass" : "text-muted"}`}>
+          <span className={`ml-auto text-xs ${touched ? "text-entry" : "text-muted"}`}>
             {touched ? "Price in zone now" : away !== null ? <><span className="price">{away.toFixed(1)}</span> pips away</> : null}
           </span>
         </div>
-        <p className="mt-1 text-xs leading-relaxed text-[#9fb1c2]">
+        <p className="mt-1 text-xs leading-relaxed text-body">
           {touched
             ? `Decided when this ${TF_LABEL[tf] ?? tf} candle closes: a ${buy ? "buy" : "sell"} signal if it closes ${buy ? "above" : "below"} ${f(z.closeBeyond)}.`
             : `A ${buy ? "buy" : "sell"} signal fires if a ${TF_LABEL[tf] ?? tf} candle reaches ${f(z.mid)} and closes ${buy ? "above" : "below"} ${f(z.closeBeyond)}.`}{" "}
@@ -82,7 +84,7 @@ export function WatchZones({ selectedPair, onSelect }: { selectedPair: string | 
           {strategy !== "smc" ? (
             <p className="rounded-md border border-dashed border-rule p-3 text-sm text-muted">
               Watch zones come from the Smart Money strategy. Switch to it in{" "}
-              <Link href="/settings" className="text-brass underline underline-offset-2">Settings</Link> to see levels in advance.
+              <Link href="/settings" className="text-entry underline underline-offset-2">Settings</Link> to see levels in advance.
             </p>
           ) : zones.length === 0 ? (
             <p className="rounded-md border border-dashed border-rule p-3 text-sm text-muted">

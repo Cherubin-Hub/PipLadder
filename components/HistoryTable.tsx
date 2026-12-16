@@ -1,5 +1,6 @@
 "use client";
 
+import { DirectionArrow } from "@/components/DirectionMark";
 import { useEffect, useState } from "react";
 import { formatPrice } from "@/lib/engine/pips";
 import type { Signal } from "@/lib/engine/schema";
@@ -160,9 +161,9 @@ export function HistoryTable() {
                   {x.pair} <span className="text-xs text-muted">{x.timeframe}</span>
                   {x.feed === "demo" && <span className="ml-1.5 rounded border border-rule px-1 text-[10px] uppercase tracking-wide text-muted">Demo</span>}
                 </td>
-                <td className={`px-3 py-2 font-medium ${x.direction === "BUY" ? "text-long" : "text-short"}`}>{x.direction === "BUY" ? "Buy" : "Sell"}</td>
+                <td className={`px-3 py-2 font-medium ${x.direction === "BUY" ? "text-long" : "text-short"}`}><span className="inline-flex items-center gap-1.5"><DirectionArrow buy={x.direction === "BUY"} />{x.direction === "BUY" ? "Buy" : "Sell"}</span></td>
                 <td className="px-3 py-2 text-muted" title={x.confidence_reason}>{STRATEGIES.find((o) => o.id === x.strategy)?.label} · {x.setup}</td>
-                <td className="price px-3 py-2 text-right text-brass">{formatPrice(x.pair, x.entry)}</td>
+                <td className="price px-3 py-2 text-right text-entry">{formatPrice(x.pair, x.entry)}</td>
                 <td className="price px-3 py-2 text-right">{formatPrice(x.pair, x.stop_loss)}</td>
                 <td className="price px-3 py-2 text-right">{formatPrice(x.pair, x.take_profit_1)}</td>
                 <td className="price px-3 py-2 text-right">{formatPrice(x.pair, x.take_profit_2)}</td>

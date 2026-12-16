@@ -1,19 +1,24 @@
 @import "tailwindcss";
 
-/* Chart room at night: petrol-blue ink, steel text, brass for entries. */
+/* Swiss terminal: near-black slate, 1px slate rules, teal/red direction, amber for entries. */
 @theme {
-  --color-ink: #0f1a24;
-  --color-panel: #152331;
-  --color-raised: #1b2c3d;
-  --color-rule: #24374a;
-  --color-text: #d7e1ea;
-  --color-muted: #7f93a6;
-  --color-long: #3fb68b;
-  --color-short: #e5675a;
-  --color-brass: #e0b656;
+  --color-ink: #020617;
+  --color-panel: #0e1223;
+  --color-raised: #1a1e2f;
+  --color-rule: #334155;
+  --color-rule-strong: #475569;
+  --color-text: #f8fafc;
+  --color-body: #cbd5e1;
+  --color-muted: #94a3b8;
+  --color-long: #26a69a;
+  --color-short: #ef5350;
+  --color-entry: #f59e0b;
 
-  --font-sans: "IBM Plex Sans", system-ui, "Segoe UI", sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  --radius-sm: 2px;
+  --radius-md: 4px;
+
+  --font-sans: "Inter", system-ui, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
 }
 
 html {
@@ -35,7 +40,7 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-brass);
+  outline: 2px solid var(--color-entry);
   outline-offset: 2px;
 }
 
@@ -51,7 +56,7 @@ body {
 /* One deliberate motion: a fresh signal's badge pulses once. */
 @keyframes arrive {
   0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-brass) 70%, transparent);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-entry) 70%, transparent);
   }
   100% {
     box-shadow: 0 0 0 10px transparent;

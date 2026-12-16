@@ -12,13 +12,13 @@ const LINKS = [
   { href: "/settings", label: "Settings" },
 ];
 
-/** Five-rung ladder mark: TP2, TP1, entry, SL with the entry rung in brass. */
+/** Five-rung ladder mark: TP2, TP1, entry, SL with the entry rung in entry. */
 function Mark() {
   return (
     <svg width="18" height="20" viewBox="0 0 18 20" aria-hidden>
       <rect x="0" y="1" width="18" height="2" fill="var(--color-long)" opacity="0.55" />
       <rect x="0" y="6" width="18" height="2" fill="var(--color-long)" />
-      <rect x="0" y="11" width="18" height="2" fill="var(--color-brass)" />
+      <rect x="0" y="11" width="18" height="2" fill="var(--color-entry)" />
       <rect x="0" y="17" width="18" height="2" fill="var(--color-short)" />
     </svg>
   );

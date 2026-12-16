@@ -23,14 +23,14 @@ import type { ListedZone } from "@/lib/server/engine";
 import type { Candle } from "@/lib/engine/types";
 
 const C = {
-  ink: "#0f1a24",
-  rule: "#24374a",
-  text: "#7f93a6",
-  long: "#3fb68b",
-  short: "#e5675a",
-  brass: "#e0b656",
-  fast: "#8fb3d9",
-  slow: "#b48ad1",
+  ink: "#020617",
+  rule: "#334155",
+  text: "#94a3b8",
+  long: "#26a69a",
+  short: "#ef5350",
+  entry: "#f59e0b",
+  fast: "#7dd3fc",
+  slow: "#c4b5fd",
 };
 
 const toBar = (c: Candle) => ({ time: c.time as UTCTimestamp, open: c.open, high: c.high, low: c.low, close: c.close });
@@ -60,16 +60,19 @@ export function PriceChart({ pair, focus, zones }: Props) {
     if (!box.current) return;
     const ch = createChart(box.current, {
       autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: C.ink }, textColor: C.text, fontFamily: "IBM Plex Sans, system-ui", attributionLogo: false },
-      grid: { vertLines: { color: "#18283a" }, horzLines: { color: "#18283a" } },
+      layout: { background: { type: ColorType.Solid, color: C.ink }, textColor: C.text, fontFamily: "Inter, system-ui", attributionLogo: false },
+      grid: { vertLines: { color: "#0f172a" }, horzLines: { color: "#0f172a" } },
       rightPriceScale: { borderColor: C.rule },
       timeScale: { borderColor: C.rule, timeVisible: true, secondsVisible: false, rightOffset: 6 },
-      crosshair: { vertLine: { color: "#3a5068" }, horzLine: { color: "#3a5068" } },
+      crosshair: { vertLine: { color: "#475569" }, horzLine: { color: "#475569" } },
     });
     candles.current = ch.addSeries(CandlestickSeries, {
+      // Filled up-candles, hollow down-candles: direction reads by shape as well as colour.
       upColor: C.long,
-      downColor: C.short,
-      borderVisible: false,
+      downColor: "rgba(0,0,0,0)",
+      borderVisible: true,
+      borderUpColor: C.long,
+      borderDownColor: C.short,
       wickUpColor: C.long,
       wickDownColor: C.short,
     });
@@ -169,7 +172,7 @@ export function PriceChart({ pair, focus, zones }: Props) {
     lines.current = [
       mk(focus.take_profit_2, C.long, "TP2"),
       mk(focus.take_profit_1, C.long, "TP1"),
-      mk(focus.entry, C.brass, "Entry", LineStyle.Solid),
+      mk(focus.entry, C.entry, "Entry", LineStyle.Solid),
       mk(focus.stop_loss, C.short, "SL"),
     ];
   }, [focus, pair, version]);

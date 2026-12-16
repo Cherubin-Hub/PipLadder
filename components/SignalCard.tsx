@@ -1,5 +1,6 @@
 "use client";
 
+import { DirectionArrow } from "@/components/DirectionMark";
 import { memo } from "react";
 import { formatPrice, toPips } from "@/lib/engine/pips";
 import type { Signal } from "@/lib/engine/schema";
@@ -39,7 +40,7 @@ function Ladder({ s, price }: { s: Signal; price: number | null }) {
   const rungs = [
     { label: "TP2", v: s.take_profit_2, color: "var(--color-long)", faint: true },
     { label: "TP1", v: s.take_profit_1, color: "var(--color-long)", faint: false },
-    { label: "Entry", v: s.entry, color: "var(--color-brass)", faint: false },
+    { label: "Entry", v: s.entry, color: "var(--color-entry)", faint: false },
     { label: "SL", v: s.stop_loss, color: "var(--color-short)", faint: false },
   ];
   const zoneTop = buy ? y(s.take_profit_2) : y(s.entry);
@@ -89,13 +90,14 @@ export const SignalCard = memo(function SignalCard({ signal: s, price, selected,
   const closed = !s.active;
   return (
     <article
-      className={`rounded-md border bg-panel p-3 transition-colors ${selected ? "border-brass/70" : "border-rule hover:border-[#35506a]"} ${closed ? "opacity-70" : ""}`}
+      className={`rounded-md border bg-panel p-3 transition-colors ${selected ? "border-entry/70" : "border-rule hover:border-rule-strong"} ${closed ? "opacity-70" : ""}`}
     >
       <button type="button" onClick={() => onSelect(s.id)} className="block w-full text-left" aria-pressed={selected}>
         <header className="mb-2 flex items-center gap-2">
           <span
-            className={`rounded px-2 py-0.5 text-sm font-semibold ${buy ? "bg-long text-ink" : "bg-short text-ink"} ${fresh ? "arrive" : ""}`}
+            className={`inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-sm font-semibold ${buy ? "bg-long text-ink" : "bg-short text-ink"} ${fresh ? "arrive" : ""}`}
           >
+            <DirectionArrow buy={buy} />
             {buy ? "Buy" : "Sell"}
           </span>
           <span className="font-semibold">{s.pair}</span>
@@ -115,7 +117,7 @@ export const SignalCard = memo(function SignalCard({ signal: s, price, selected,
             <dd className="flex items-center gap-1.5">
               <span className="price text-sm">{Math.round(s.confidence_score * 100)}</span>
               <span className="h-1 flex-1 rounded bg-rule">
-                <span className="block h-1 rounded bg-brass" style={{ width: `${s.confidence_score * 100}%` }} />
+                <span className="block h-1 rounded bg-entry" style={{ width: `${s.confidence_score * 100}%` }} />
               </span>
             </dd>
           </div>
@@ -129,7 +131,7 @@ export const SignalCard = memo(function SignalCard({ signal: s, price, selected,
         </dl>
       </button>
 
-      <p className="mt-2 border-t border-rule pt-2 text-[13px] leading-relaxed text-[#b9c7d4]">
+      <p className="mt-2 border-t border-rule pt-2 text-[13px] leading-relaxed text-body">
         {s.confidence_reason}
       </p>
       <p className="mt-1 text-[11px] text-muted">

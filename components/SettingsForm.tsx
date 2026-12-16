@@ -92,7 +92,7 @@ export function SettingsForm() {
           {meta.strategies.map((st) => {
             const on = st.id === s.strategy;
             return (
-              <label key={st.id} className={`cursor-pointer rounded-md border p-3 ${on ? "border-brass bg-raised" : "border-rule hover:border-[#35506a]"}`}>
+              <label key={st.id} className={`cursor-pointer rounded-md border p-3 ${on ? "border-entry bg-raised" : "border-rule hover:border-rule-strong"}`}>
                 <input type="radio" name="strategy" className="sr-only" checked={on} onChange={() => patch({ strategy: st.id })} />
                 <span className="block font-medium">{st.name}</span>
                 <span className="mt-1 block text-xs leading-relaxed text-muted">{st.summary}</span>
@@ -248,7 +248,7 @@ export function SettingsForm() {
       </Section>
 
       <div className="sticky bottom-0 mt-6 flex flex-wrap items-center gap-4 border-t border-rule bg-ink py-3">
-        <button type="submit" disabled={saving} className="rounded bg-brass px-4 py-2 font-medium text-ink disabled:opacity-60">
+        <button type="submit" disabled={saving} className="rounded bg-entry px-4 py-2 font-medium text-ink disabled:opacity-60">
           {saving ? "Saving…" : "Save and restart engine"}
         </button>
         {msg && (
