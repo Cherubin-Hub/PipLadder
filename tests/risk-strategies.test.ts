@@ -86,8 +86,9 @@ describe("risk layer", () => {
 
 /** Replay a synthetic market bar-by-bar through the real evaluate() path. */
 function replay(strategy: Settings["strategy"], pair: string, bars = 3000) {
-  const settings: Settings = { ...DEFAULT_SETTINGS, strategy, sessions: ["asia", "london", "newyork", "overlap"], blockWeekend: false };
-  const tf = TF_SECONDS["15min"];
+  const tfName = strategy === "liquidity-sweep" ? "4h" : "15min";
+  const settings: Settings = { ...DEFAULT_SETTINGS, strategy, timeframe: tfName, sessions: ["asia", "london", "newyork", "overlap"], blockWeekend: false };
+  const tf = TF_SECONDS[tfName];
   const m = new SyntheticMarket(pair, 42);
   const all = m.history(bars, OVERLAP, tf);
   const signals = [];

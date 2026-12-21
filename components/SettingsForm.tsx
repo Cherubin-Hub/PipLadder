@@ -29,7 +29,6 @@ const RISK_FIELDS: { key: keyof Settings["risk"]; label: string; help: string; s
   { key: "atrBuffer", label: "Stop buffer (×ATR)", help: "Added beyond the structure level", step: 0.1, min: 0, max: 5 },
   { key: "rr1", label: "TP1 reward:risk", help: "TP1 distance as a multiple of risk", step: 0.1, min: 0.5, max: 10 },
   { key: "rr2", label: "TP2 reward:risk", help: "Must be at least TP1", step: 0.1, min: 0.5, max: 20 },
-  { key: "minRR", label: "Minimum reward:risk", help: "Signals below this are rejected", step: 0.1, min: 0.5, max: 10 },
   { key: "maxSpreadPctOfRisk", label: "Max spread (% of risk)", help: "Rejects stops too tight for the spread", step: 1, min: 1, max: 100 },
   { key: "expiryBars", label: "Expire after (bars)", help: "Open signals close at market after this", step: 1, min: 4, max: 500 },
 ];
@@ -105,7 +104,12 @@ export function SettingsForm() {
       }
       setS(j.settings);
       setSaved(j.settings);
-      setMsg({ kind: "ok", text: "Settings saved. The engine restarted and is reloading market data." });
+      setMsg({
+        kind: "ok",
+        text: loadedMeta.hosted
+          ? "Settings saved. The next hourly scan will use them."
+          : "Settings saved. The engine restarted and is reloading market data.",
+      });
     } catch (err) {
       setMsg({ kind: "error", text: `Settings not saved. ${(err as Error).message}` });
     } finally {
@@ -114,6 +118,11 @@ export function SettingsForm() {
   }
 
   const active = meta.strategies.find((x) => x.id === s.strategy)!;
+  const activeParams = s.params[active.id] as Record<string, number | boolean>;
+  const visibleFields = active.fields.filter(
+    (f) => !f.visibleWhenAny || f.visibleWhenAny.some((k) => !!activeParams[k]),
+  );
+  const showAiProvider = !meta.hosted || (meta.hasAnthropicKey && meta.hasGeminiKey);
   const dirty = saved !== null && stableKey(s) !== stableKey(saved);
   const savedSetup = saved ? PRESETS.find((p) => presetMatches(p, saved)) : undefined;
 
@@ -121,7 +130,8 @@ export function SettingsForm() {
     <form onSubmit={save} className="mx-auto w-full max-w-4xl px-3 py-6 sm:px-4">
       <h1 className="text-xl font-semibold tracking-tight">Settings</h1>
       <p className="mt-1 max-w-[70ch] text-sm text-muted">
-        Choose how signals are found and how much risk each one may carry. Saving restarts the engine with the new rules; past signals stay in History.
+        Choose how signals are found and how much risk each one may carry.{" "}
+        {meta.hosted ? "The next hourly scan uses saved changes" : "Saving restarts the engine with the new rules"}; past signals stay in History.
       </p>
       <p className="mt-2 max-w-[70ch] text-sm text-muted">
         {savedSetup ? (
@@ -140,7 +150,7 @@ export function SettingsForm() {
 
       {/* Strategy */}
       <Section title="Strategy" note="Only the selected strategy scans the market. Each keeps its own parameters.">
-        <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Strategy">
+        <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Strategy">
           {meta.strategies.map((st) => {
             const on = st.id === s.strategy;
             return (
@@ -153,12 +163,15 @@ export function SettingsForm() {
           })}
         </div>
         <div className="mt-4 grid gap-4 sm:grid-cols-3">
-          {active.fields.map((f) => {
-            const v = (s.params[active.id] as Record<string, number | boolean>)[f.key];
+          {visibleFields.map((f) => {
+            const v = activeParams[f.key];
             return f.type === "boolean" ? (
-              <label key={f.key} className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={!!v} onChange={(e) => setParam(active.id, f.key, e.target.checked)} />
-                {f.label}
+              <label key={f.key} className="flex flex-col gap-0.5 text-sm">
+                <span className="flex items-center gap-2">
+                  <input type="checkbox" checked={!!v} onChange={(e) => setParam(active.id, f.key, e.target.checked)} />
+                  {f.label}
+                </span>
+                {f.help && <span className="pl-6 text-xs text-muted">{f.help}</span>}
               </label>
             ) : (
               <Field key={f.key} label={f.label} help={f.help}>
@@ -174,7 +187,17 @@ export function SettingsForm() {
         <div className="grid gap-4 sm:grid-cols-3">
           {RISK_FIELDS.map((f) => (
             <Field key={f.key} label={f.label} help={f.help}>
-              <NumberInput value={s.risk[f.key]} min={f.min} max={f.max} step={f.step} onChange={(n) => patch({ risk: { ...s.risk, [f.key]: n } })} />
+              <NumberInput
+                value={s.risk[f.key]}
+                min={f.min}
+                max={f.max}
+                step={f.step}
+                onChange={(n) =>
+                  patch({
+                    risk: f.key === "rr1" ? { ...s.risk, rr1: n, minRR: n } : { ...s.risk, [f.key]: n },
+                  })
+                }
+              />
             </Field>
           ))}
         </div>
@@ -239,21 +262,27 @@ export function SettingsForm() {
         }
       >
         <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Source">
-            <select className={input} value={s.dataSource} onChange={(e) => patch({ dataSource: e.target.value as Settings["dataSource"] })}>
-              <option value="auto">Twelve Data if a key is set, else demo</option>
-              <option value="twelvedata">Twelve Data</option>
-              <option value="demo">Demo (simulated prices)</option>
-            </select>
-          </Field>
+          {meta.hosted ? (
+            <Field label="Source" help="Hosted mode always uses Twelve Data">
+              <p className="rounded border border-rule bg-ink px-2 py-1.5 text-sm text-muted">Twelve Data</p>
+            </Field>
+          ) : (
+            <Field label="Source">
+              <select className={input} value={s.dataSource} onChange={(e) => patch({ dataSource: e.target.value as Settings["dataSource"] })}>
+                <option value="auto">Twelve Data if a key is set, else demo</option>
+                <option value="twelvedata">Twelve Data</option>
+                <option value="demo">Demo (simulated prices)</option>
+              </select>
+            </Field>
+          )}
           <Field label="Credits per minute" help="Free plan: 8">
             <NumberInput int min={1} value={s.creditsPerMinute} onChange={(n) => patch({ creditsPerMinute: n })} />
           </Field>
           <Field label="Credits per day" help="Free plan: 800">
             <NumberInput int min={10} value={s.creditsPerDay} onChange={(n) => patch({ creditsPerDay: n })} />
           </Field>
-          {/* Only matters when the demo feed is (or may be) in use. */}
-          {(s.dataSource === "demo" || (s.dataSource === "auto" && !meta.hasTwelveDataKey)) && (
+          {/* Only matters when the demo feed is (or may be) in use locally. */}
+          {!meta.hosted && (s.dataSource === "demo" || (s.dataSource === "auto" && !meta.hasTwelveDataKey)) && (
             <Field label="Demo speed (seconds per bar)" help="How fast the demo feed draws a new bar">
               <NumberInput int min={2} max={120} value={s.demoBarSeconds} onChange={(n) => patch({ demoBarSeconds: n })} />
             </Field>
@@ -272,30 +301,32 @@ export function SettingsForm() {
           <input type="checkbox" checked={s.aiNotes} onChange={(e) => patch({ aiNotes: e.target.checked })} />
           Ask an AI model to explain new signals
         </label>
-        <div className="mt-4 grid gap-4 sm:grid-cols-3">
-          <div className="sm:col-span-2">
-            <Field
-              label="Provider"
-              help={meta.hosted ? "Keys are Vercel environment variables; redeploy after adding one" : "Keys go in .env.local; restart the dev server after adding one"}
-            >
-              <select
-                className={input}
-                value={s.aiProvider}
-                disabled={!s.aiNotes}
-                onChange={(e) => patch({ aiProvider: e.target.value as Settings["aiProvider"] })}
+        {showAiProvider && (
+          <div className="mt-4 grid gap-4 sm:grid-cols-3">
+            <div className="sm:col-span-2">
+              <Field
+                label="Provider"
+                help={meta.hosted ? "Keys are Vercel environment variables; redeploy after adding one" : "Keys go in .env.local; restart the dev server after adding one"}
               >
-                <option value="auto">Auto (Claude if its key is set, else Gemini)</option>
-                <option value="claude">Claude (Anthropic)</option>
-                <option value="gemini">Gemini (Google)</option>
-              </select>
-            </Field>
+                <select
+                  className={input}
+                  value={s.aiProvider}
+                  disabled={!s.aiNotes}
+                  onChange={(e) => patch({ aiProvider: e.target.value as Settings["aiProvider"] })}
+                >
+                  <option value="auto">Auto (Claude if its key is set, else Gemini)</option>
+                  <option value="claude">Claude (Anthropic)</option>
+                  <option value="gemini">Gemini (Google)</option>
+                </select>
+              </Field>
+            </div>
           </div>
-        </div>
+        )}
       </Section>
 
       <div className="sticky bottom-0 mt-6 flex flex-wrap items-center gap-4 border-t border-rule bg-ink py-3">
         <button type="submit" disabled={saving} className="min-h-10 rounded bg-entry px-4 font-medium text-ink hover:bg-entry/90 disabled:cursor-not-allowed disabled:opacity-50">
-          {saving ? "Saving…" : "Save and restart engine"}
+          {saving ? "Saving…" : meta.hosted ? "Save settings" : "Save and restart engine"}
         </button>
         {msg ? (
           <p

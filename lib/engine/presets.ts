@@ -52,6 +52,8 @@ export interface Preset {
   params?: Record<string, number | boolean>;
   risk: RiskSettings;
   backtest: PresetBacktest;
+  /** When true, the card stays visible on /setups as disabled with a "COMING SOON" label. */
+  comingSoon?: boolean;
 }
 
 const CLOSE_TO_STRUCTURE: RiskSettings = { atrPeriod: 14, atrBuffer: 1, rr1: 1.5, rr2: 2.5, minRR: 1.5, maxSpreadPctOfRisk: 10, expiryBars: 48 };
@@ -59,6 +61,20 @@ const CLASSIC: RiskSettings = { atrPeriod: 14, atrBuffer: 1.5, rr1: 2, rr2: 3, m
 const ALL_SESSIONS: SessionName[] = ["asia", "london", "newyork", "overlap"];
 
 export const PRESETS: Preset[] = [
+  {
+    id: "daily-sweep",
+    style: "swing",
+    name: "Daily high/low sweep",
+    summary: "Previous day high/low sweeps on 4-hour candles, aligned with the daily trend.",
+    why:
+      "Waits for a 4-hour candle to poke past yesterday's high or low and close back inside, trading only in the direction of the daily EMA 20/50 trend. All sessions stay on because 4-hour candles close around the clock, and every parameter can be tuned in Settings. Tested over 31 months — a trend-friendly window — with all four pairs positive (EUR/USD +0.18R, GBP/USD +0.34R, USD/JPY +0.29R, XAU/USD +0.47R); expect flat stretches and deeper drops when daily trends turn choppy.",
+    bestFor: "Checking a few times a day with clear prior-day levels and a daily-trend filter.",
+    strategy: "liquidity-sweep",
+    timeframe: "4h",
+    sessions: ALL_SESSIONS,
+    risk: CLOSE_TO_STRUCTURE,
+    backtest: { period: "May 2024 to Dec 2026", trades: 347, winRate: 0.44, avgR: 0.32, maxDrawdownR: 11, halves: [0.29, 0.35] },
+  },
   {
     id: "balanced",
     style: "intraday",
@@ -72,6 +88,7 @@ export const PRESETS: Preset[] = [
     sessions: ["london", "newyork"],
     risk: CLOSE_TO_STRUCTURE,
     backtest: { period: "Oct 2025 to Dec 2026", trades: 709, winRate: 0.44, avgR: 0.24, maxDrawdownR: 11.3, halves: [0.26, 0.22] },
+    comingSoon: true,
   },
   {
     id: "classic",
@@ -86,6 +103,7 @@ export const PRESETS: Preset[] = [
     sessions: ["london", "newyork"],
     risk: CLASSIC,
     backtest: { period: "Oct 2025 to Dec 2026", trades: 641, winRate: 0.4, avgR: 0.16, maxDrawdownR: 17.8, halves: [0.15, 0.16] },
+    comingSoon: true,
   },
   {
     id: "peak-hours",
@@ -100,6 +118,7 @@ export const PRESETS: Preset[] = [
     sessions: ["overlap"],
     risk: CLOSE_TO_STRUCTURE,
     backtest: { period: "Oct 2025 to Dec 2026", trades: 226, winRate: 0.44, avgR: 0.24, maxDrawdownR: 15.1, halves: [0.2, 0.29] },
+    comingSoon: true,
   },
   {
     id: "around-the-clock",
@@ -114,6 +133,7 @@ export const PRESETS: Preset[] = [
     sessions: ["asia", "london", "newyork"],
     risk: CLOSE_TO_STRUCTURE,
     backtest: { period: "Oct 2025 to Dec 2026", trades: 877, winRate: 0.44, avgR: 0.27, maxDrawdownR: 14.8, halves: [0.29, 0.24] },
+    comingSoon: true,
   },
   {
     id: "london-only",
@@ -128,6 +148,7 @@ export const PRESETS: Preset[] = [
     sessions: ["london"],
     risk: CLOSE_TO_STRUCTURE,
     backtest: { period: "Oct 2025 to Dec 2026", trades: 511, winRate: 0.44, avgR: 0.27, maxDrawdownR: 20.7, halves: [0.3, 0.23] },
+    comingSoon: true,
   },
   {
     id: "runner",
@@ -142,6 +163,7 @@ export const PRESETS: Preset[] = [
     sessions: ["london", "newyork"],
     risk: { ...CLASSIC, rr2: 4, expiryBars: 72 },
     backtest: { period: "Oct 2025 to Dec 2026", trades: 603, winRate: 0.38, avgR: 0.21, maxDrawdownR: 17.8, halves: [0.24, 0.18] },
+    comingSoon: true,
   },
   {
     id: "swing",
@@ -156,6 +178,7 @@ export const PRESETS: Preset[] = [
     sessions: ALL_SESSIONS,
     risk: CLOSE_TO_STRUCTURE,
     backtest: { period: "May 2024 to Dec 2026", trades: 1411, winRate: 0.41, avgR: 0.2, maxDrawdownR: 14.2, halves: [0.18, 0.21] },
+    comingSoon: true,
   },
   {
     id: "smart-money-swing",
@@ -170,6 +193,7 @@ export const PRESETS: Preset[] = [
     sessions: ALL_SESSIONS,
     risk: { ...CLOSE_TO_STRUCTURE, rr2: 3 },
     backtest: { period: "May 2024 to Dec 2026", trades: 479, winRate: 0.4, avgR: 0.2, maxDrawdownR: 14.2, halves: [0.27, 0.16] },
+    comingSoon: true,
   },
   {
     id: "trend-swing",
@@ -185,6 +209,7 @@ export const PRESETS: Preset[] = [
     params: { fast: 12, slow: 26 },
     risk: CLOSE_TO_STRUCTURE,
     backtest: { period: "May 2024 to Dec 2026", trades: 390, winRate: 0.49, avgR: 0.19, maxDrawdownR: 7.3, halves: [0.18, 0.19] },
+    comingSoon: true,
   },
   {
     id: "daily-trend",
@@ -200,6 +225,7 @@ export const PRESETS: Preset[] = [
     blockWeekend: false,
     risk: CLOSE_TO_STRUCTURE,
     backtest: { period: "Dec 2008 to Dec 2026", trades: 278, winRate: 0.49, avgR: 0.12, maxDrawdownR: 11.8, halves: [0.04, 0.22] },
+    comingSoon: true,
   },
 ];
 

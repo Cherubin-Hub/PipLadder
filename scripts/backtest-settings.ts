@@ -9,12 +9,13 @@
  *
  * Options (leave any out to keep the default; with --preset, the preset is the starting point):
  *   --preset=<id>   one of the ids in lib/engine/presets.ts (e.g. balanced, swing, daily-trend)
- *   --strategy=smc|sr|ema-rsi   --tf=15min|1h|4h|1day   --pairs=EUR/USD,XAU/USD
+ *   --strategy=smc|sr|ema-rsi|liquidity-sweep   --tf=15min|1h|4h|1day   --pairs=EUR/USD,XAU/USD
  *   --sessions=asia,london,newyork,overlap   --weekend=on|off
  *   --atr=14  --buffer=1.5  --rr1=2  --rr2=3  --minrr=2  --spread=10  --expire=48
  *   SMC:  --swing=3  --bos=30  --ob=10  --prefer=fvg|ob
  *   S/R:  --swing=3  --zones=120  --merge=0.25  --retest=20  --wick=0.5
  *   EMA:  --fast=20  --slow=50  --rsi=14  --rsimid=50  --lookback=10
+ *   Sweep: --pd=on|off --pw=on|off --asia=on|off --eq=on|off --swings=on|off --reclaim=1 --breach=1 --trend=on|off --biasfast=20 --biasslow=50
  *
  * It also counts any published signal whose levels break the rules (stop or target on the
  * wrong side, reward:risk below the minimum); that number should always be 0.
@@ -43,7 +44,8 @@ const args = new Map(
     }),
 );
 const KNOWN = ["preset", "strategy", "tf", "pairs", "sessions", "weekend", "atr", "buffer", "rr1", "rr2", "minrr", "spread", "expire",
-  "swing", "bos", "ob", "prefer", "zones", "merge", "retest", "wick", "fast", "slow", "rsi", "rsimid", "lookback"];
+  "swing", "bos", "ob", "prefer", "zones", "merge", "retest", "wick", "fast", "slow", "rsi", "rsimid", "lookback",
+  "pd", "pw", "asia", "eq", "swings", "reclaim", "breach", "trend", "biasfast", "biasslow"];
 const unknown = [...args.keys()].filter((k) => !KNOWN.includes(k));
 if (unknown.length) fail(`Unknown option: --${unknown.join(", --")}. See the top of scripts/backtest-settings.ts.`);
 
@@ -96,6 +98,18 @@ function buildSettings(): Settings {
   set(s.params["ema-rsi"], "rsiPeriod", num("rsi"));
   set(s.params["ema-rsi"], "rsiMid", num("rsimid"));
   set(s.params["ema-rsi"], "lookback", num("lookback"));
+  const ls = s.params["liquidity-sweep"];
+  if (args.has("pd")) ls.usePd = args.get("pd") !== "off";
+  if (args.has("pw")) ls.usePw = args.get("pw") !== "off";
+  if (args.has("asia")) ls.useAsia = args.get("asia") !== "off";
+  if (args.has("eq")) ls.useEq = args.get("eq") !== "off";
+  if (args.has("swings")) ls.useSwing = args.get("swings") !== "off";
+  set(ls, "reclaimBars", num("reclaim"));
+  set(ls, "maxBreachAtr", num("breach"));
+  set(ls, "swingStrength", num("swing"));
+  if (args.has("trend")) ls.useTrendFilter = args.get("trend") !== "off";
+  set(ls, "biasFast", num("biasfast"));
+  set(ls, "biasSlow", num("biasslow"));
   // Same validation as the Settings page: out-of-range values are refused, not clamped.
   const parsed = SettingsSchema.safeParse(s);
   if (!parsed.success) fail("Invalid settings:\n" + parsed.error.issues.map((i) => `  ${i.path.join(".")}: ${i.message}`).join("\n"));

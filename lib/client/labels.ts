@@ -6,6 +6,7 @@ export const STRATEGY_NAME: Record<Signal["strategy"], string> = {
   "ema-rsi": "EMA cross + RSI",
   sr: "Support/resistance",
   smc: "Smart money",
+  "liquidity-sweep": "Liquidity sweep",
 };
 
 export const STATUS_TEXT: Record<Signal["status"], string> = {
@@ -24,6 +25,11 @@ const SETUP_TEXT: Record<string, string> = {
   "breakout-retest": "breakout and retest",
   rejection: "rejection",
   "ema-cross": "EMA cross",
+  "pd-sweep": "previous day sweep",
+  "pw-sweep": "previous week sweep",
+  "asia-sweep": "Asian range sweep",
+  "eq-sweep": "equal-level sweep",
+  "swing-sweep": "swing sweep",
 };
 
 const SESSION_TEXT: Record<string, string> = {

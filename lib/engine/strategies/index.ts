@@ -1,14 +1,17 @@
 import type { z } from "zod";
-import type { Candle, RawSignal } from "../types";
-import { EmaRsiParams, SmcParams, SrParams, type StrategyId } from "../schema";
+import type { Candle, RawSignal, Timeframe } from "../types";
+import { EmaRsiParams, LiquiditySweepParams, SmcParams, SrParams, type StrategyId } from "../schema";
 import { emaRsi } from "./ema-rsi";
 import { supportResistance } from "./sr";
 import { smartMoney } from "./smc";
+import { liquiditySweep } from "./liquidity-sweep";
 
 export interface EngineCtx {
   pair: string;
   /** ATR series aligned with candles (risk.atrPeriod). */
   atr: number[];
+  /** Chart timeframe of `candles`, used by strategies that build day/week/HTF context. */
+  timeframe?: Timeframe;
 }
 
 export interface ParamField {
@@ -19,6 +22,8 @@ export interface ParamField {
   max?: number;
   step?: number;
   help?: string;
+  /** Only show this field in Settings when at least one of these boolean params is enabled. */
+  visibleWhenAny?: string[];
 }
 
 export interface Strategy<P> {
@@ -38,6 +43,7 @@ export const STRATEGIES: Record<StrategyId, Strategy<any>> = {
   "ema-rsi": emaRsi,
   sr: supportResistance,
   smc: smartMoney,
+  "liquidity-sweep": liquiditySweep,
 };
 
-export { EmaRsiParams, SrParams, SmcParams };
+export { EmaRsiParams, SrParams, SmcParams, LiquiditySweepParams };

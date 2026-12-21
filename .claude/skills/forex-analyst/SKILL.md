@@ -16,7 +16,7 @@ This app gives **analytical, educational** forex signals: Entry, Stop Loss and T
 All strategies implement one interface in `lib/engine/strategies/`:
 ```ts
 interface Strategy<P> {
-  id: "ema-rsi" | "sr" | "smc";
+  id: "ema-rsi" | "sr" | "smc" | "liquidity-sweep";
   name: string;
   params: ZodSchema<P>;           // drives the Settings form
   evaluate(candles: Candle[], ctx: EngineCtx, p: P): RawSignal | null;
@@ -41,6 +41,12 @@ Evaluate on **closed candles only**. The forming candle is never used for entrie
 - **FVG (fair value gap):** a 3-candle gap where `high[i-2] < low[i]` (bullish) or `low[i-2] > high[i]` (bearish). The entry is at the gap midpoint.
 - Only take entries in the BOS direction. An OB or FVG is invalid once price fully closes through it.
 - Structure for the SL: beyond the OB or FVG extreme.
+
+### 4. Liquidity Sweep (`liquidity-sweep`)
+- Tracks untouched, previously completed liquidity pools: previous day high/low (`usePd`, default on, 17:00 New York close), previous week high/low (`usePw`), Asian range high/low (`useAsia`, 00:00 UTC until London open, intraday ≤ 1h only), equal highs/lows (`useEq`, full-cluster ATR tolerance check), and confirmed fractal swings (`useSwing`).
+- Triggers when price pierces a fresh pool by at most `maxBreachAtr × ATR` (default 1.0) and closes back inside within `reclaimBars` (default 1, max 3). Each pool fires at most once (must be untouched before the sweep starts). Opposing sweeps on the same bar are skipped.
+- Optional higher-timeframe EMA trend filter (`useTrendFilter`, default on, `biasFast`/`biasSlow` = 20/50) computed by aggregating the same candle series (e.g., 4h → 1day) with zero extra API calls.
+- Structure for the SL: the extreme wick high/low of the sweep bar(s). Entry: close of the reclaim bar.
 
 ## Risk rules (`lib/engine/risk.ts`, shared by every strategy)
 - **Stop loss** = the structure level ∓ `atrBuffer × ATR(14)` (default 1.5).

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { TIMEFRAMES } from "./types";
 
-export const STRATEGY_IDS = ["ema-rsi", "sr", "smc"] as const;
+export const STRATEGY_IDS = ["ema-rsi", "sr", "smc", "liquidity-sweep"] as const;
 export type StrategyId = (typeof STRATEGY_IDS)[number];
 
 /**
@@ -79,10 +79,26 @@ export const SmcParams = z.object({
   obSearch: z.number().int().min(3).max(30).default(10),
   preferFvg: z.boolean().default(true),
 });
+export const LiquiditySweepParams = z.object({
+  usePd: z.boolean().default(true),
+  usePw: z.boolean().default(false),
+  useAsia: z.boolean().default(false),
+  useEq: z.boolean().default(false),
+  useSwing: z.boolean().default(false),
+  reclaimBars: z.number().int().min(1).max(3).default(1),
+  maxBreachAtr: z.number().min(0.1).max(5).default(1.0),
+  swingStrength: z.number().int().min(2).max(10).default(3),
+  swingLookback: z.number().int().min(20).max(200).default(120),
+  eqTolAtr: z.number().min(0.05).max(1).default(0.2),
+  useTrendFilter: z.boolean().default(true),
+  biasFast: z.number().int().min(5).max(50).default(20),
+  biasSlow: z.number().int().min(10).max(60).default(50),
+});
 
 export type EmaRsiParams = z.infer<typeof EmaRsiParams>;
 export type SrParams = z.infer<typeof SrParams>;
 export type SmcParams = z.infer<typeof SmcParams>;
+export type LiquiditySweepParams = z.infer<typeof LiquiditySweepParams>;
 
 // ---------- Settings ----------
 
@@ -123,11 +139,13 @@ export const SettingsSchema = z.object({
       "ema-rsi": EmaRsiParams.default(EmaRsiParams.parse({})),
       sr: SrParams.default(SrParams.parse({})),
       smc: SmcParams.default(SmcParams.parse({})),
+      "liquidity-sweep": LiquiditySweepParams.default(LiquiditySweepParams.parse({})),
     })
     .default({
       "ema-rsi": EmaRsiParams.parse({}),
       sr: SrParams.parse({}),
       smc: SmcParams.parse({}),
+      "liquidity-sweep": LiquiditySweepParams.parse({}),
     }),
   risk: RiskSettings.default(RiskSettings.parse({})),
   sessions: z.array(z.enum(SESSIONS)).default(["london", "newyork"]),

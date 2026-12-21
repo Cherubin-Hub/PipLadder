@@ -17,7 +17,7 @@ Pip Ladder is a forex signal reader. It watches currency pairs and gold, and giv
 
 - **Signals** (dashboard and History): the active strategy runs on every closed candle. Each signal is tracked to TP1 (the stop then moves to entry), TP2, the stop or expiry, and its result is shown in R.
 - **Watch zones** (`lib/engine/watchzones.ts`, Smart Money only): fresh order blocks and fair value gaps that price has not come back to yet. Each one shows the level that would fire a signal and where the stop would go. They are levels to watch, not trades. In the 1h backtest, 99% of signals came from a zone listed beforehand (median 3 hours ahead), and about 1 in 5 zones became a signal.
-- **Setups** (`/setups`, `lib/engine/presets.ts`): backtested combinations of strategy, timeframe, sessions and risk. Choosing one saves it to Settings at once, with Undo. It keeps the user's pairs, data source, credits and AI settings.
+- **Setups** (`/setups`, `lib/engine/presets.ts`): backtested combinations of strategy, timeframe, sessions and risk. Choosing one saves it to Settings at once, with Undo. It keeps the user's pairs, data source, credits and AI settings. A preset with `comingSoon: true` stays visible on `/setups`, disabled with a `COMING SOON` badge (currently all presets except `daily-sweep`).
 - **Day plan** (`lib/engine/dayplan.ts`): 1h Smart Money setups posted in advance as limit orders, with a 4h trend filter. Its backtest was weaker than confirmed entries, so the engine does **not** use it. It stays for `backtest:real` only. Do not wire it into the app without a new backtest.
 
 ## Stack
@@ -127,6 +127,8 @@ Settings flow: `GET /api/settings` returns `{settings, meta}`, `PUT /api/setting
 **Code**
 - Keep engine code pure and shared: the live engine, the hourly scan and the backtests call the same functions.
 - Add or update tests in `tests/` when you change logic in `lib/engine/`.
+- **Strategies** (`lib/engine/strategies/`): `ema-rsi`, `sr`, `smc`, and `liquidity-sweep` (default: previous day high/low 1-bar sweep + reclaim, aligned with aggregated higher-timeframe EMA 20/50 trend; `pw`, `asia`, `eq`, `swing` pools and multi-bar reclaim are toggleable in Settings). `ParamField.visibleWhenAny` hides dependent strategy fields in Settings until their toggle is enabled.
+- **Settings UI** (`components/SettingsForm.tsx`): removes the redundant `minRR` field (syncing `risk.minRR = risk.rr1` when `rr1` changes, while keeping `minRR` in the schema for compatibility). In hosted mode (`meta.hosted`), it hides the `dataSource` dropdown (forced to `twelvedata` on save), hides `demoBarSeconds`, shows `aiProvider` only when both AI keys are set, and uses hourly-scan wording instead of engine-restart wording.
 - UI changes must work at 320px wide and on desktop, keep a visible keyboard focus, and give icon-only buttons an accessible name.
 - Do not show a BUY or SELL with colour alone: keep the text or icon too (`components/DirectionMark.tsx`).
 

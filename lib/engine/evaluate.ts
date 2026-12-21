@@ -19,7 +19,7 @@ export function evaluate(pair: string, candles: Candle[], settings: Settings, tf
   if (candles.length <= need) return { kind: "none", reason: `warming up (${candles.length}/${need + 1} bars)` };
 
   const atrSeries = atr(candles, settings.risk.atrPeriod);
-  const raw = strat.evaluate(candles, { pair, atr: atrSeries }, params);
+  const raw = strat.evaluate(candles, { pair, atr: atrSeries, timeframe: tf }, params);
   if (!raw) return { kind: "none", reason: "no setup" };
 
   const bar = candles[candles.length - 1];

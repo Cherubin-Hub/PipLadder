@@ -119,7 +119,7 @@ export function SetupsPage() {
   const strategyName = (id: StrategyId) => meta.strategies.find((x) => x.id === id)?.name ?? id;
   const styles = (Object.keys(STYLE_NAME) as PresetStyle[]).filter((k) => PRESETS.some((p) => p.style === k));
   const shown = PRESETS.filter((p) => style === "all" || p.style === style).sort(
-    (a, b) => styles.indexOf(a.style) - styles.indexOf(b.style),
+    (a, b) => Number(!!a.comingSoon) - Number(!!b.comingSoon) || styles.indexOf(a.style) - styles.indexOf(b.style),
   );
   const savedNote = (them: boolean) =>
     meta.hosted ? `The next hourly scan uses ${them ? "them" : "it"}.` : `The engine restarted with ${them ? "them" : "it"}.`;
@@ -221,19 +221,29 @@ export function SetupsPage() {
       <div className="mt-4 grid gap-3 md:grid-cols-2">
         {shown.map((p) => {
           const inUse = presetMatches(p, saved);
+          const locked = !!p.comingSoon;
           const t = p.backtest;
           const headingId = `setup-${p.id}`;
           return (
             <article
               key={p.id}
               aria-labelledby={headingId}
-              className={`flex flex-col rounded-md border p-4 ${inUse ? "border-entry bg-raised" : "border-rule bg-panel"}`}
+              className={`flex flex-col rounded-md border p-4 ${
+                inUse ? "border-entry bg-raised" : locked ? "border-rule bg-panel/60" : "border-rule bg-panel"
+              }`}
             >
-              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                <h2 id={headingId} className="font-medium">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <h2 id={headingId} className={`font-medium ${locked && !inUse ? "text-body" : ""}`}>
                   {p.name}
                 </h2>
-                <span className="text-xs text-muted">{STYLE_NAME[p.style]}</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {locked && (
+                    <span className="rounded-sm border border-rule-strong bg-raised px-1.5 py-0.5 text-[11px] font-medium tracking-wide text-muted">
+                      COMING SOON
+                    </span>
+                  )}
+                  <span className="text-xs text-muted">{STYLE_NAME[p.style]}</span>
+                </div>
               </div>
               <p className="mt-1 text-xs text-muted">{p.summary}</p>
 
@@ -274,6 +284,15 @@ export function SetupsPage() {
               <div className="mt-auto pt-3">
                 {inUse ? (
                   <p className="flex min-h-10 items-center text-sm text-long">In use</p>
+                ) : locked ? (
+                  <button
+                    type="button"
+                    disabled
+                    aria-label={`${p.name} (coming soon)`}
+                    className="min-h-10 cursor-not-allowed rounded border border-rule-strong bg-raised px-4 text-sm font-medium text-muted opacity-75"
+                  >
+                    Coming soon
+                  </button>
                 ) : (
                   <button
                     type="button"
