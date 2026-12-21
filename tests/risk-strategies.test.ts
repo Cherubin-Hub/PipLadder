@@ -125,7 +125,7 @@ describe("tracker", () => {
     id: "t", pair: "EUR/USD", timeframe: "15min", strategy: "ema-rsi", setup: "x", direction: "BUY",
     entry: 1.1, stop_loss: 1.097, take_profit_1: 1.106, take_profit_2: 1.109, rr_ratio: 2, atr: 0.001,
     session: "london", confidence_score: 0.5, confidence_reason: "", reason_source: "template", indicators: {},
-    created_at: "", bar_time: 0, status: "open", active: true, closed_at: null, result_r: null, bars_open: 0, feed: "demo", order: "market", valid_until: null, filled_at: null, setup_key: null,
+    created_at: "", bar_time: 0, status: "open", active: true, closed_at: null, result_r: null, bars_open: 0, feed: "demo", order: "market", valid_until: null, close_at_valid_until: true, filled_at: null, setup_key: null,
   };
   const bar = (high: number, low: number, close = (high + low) / 2) => ({ high, low, close, time: OVERLAP, isBarClose: true });
 

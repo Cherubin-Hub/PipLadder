@@ -43,10 +43,10 @@ Evaluate on **closed candles only**. The forming candle is never used for entrie
 - Structure for the SL: beyond the OB or FVG extreme.
 
 ### 4. Liquidity Sweep (`liquidity-sweep`)
-- Tracks untouched, previously completed liquidity pools: previous day high/low (`usePd`, default on, 17:00 New York close), previous week high/low (`usePw`), Asian range high/low (`useAsia`, 00:00 UTC until London open, intraday ≤ 1h only), equal highs/lows (`useEq`, full-cluster ATR tolerance check), and confirmed fractal swings (`useSwing`).
-- Triggers when price pierces a fresh pool by at most `maxBreachAtr × ATR` (default 1.0) and closes back inside within `reclaimBars` (default 1, max 3). Each pool fires at most once (must be untouched before the sweep starts). Opposing sweeps on the same bar are skipped.
-- Optional higher-timeframe EMA trend filter (`useTrendFilter`, default on, `biasFast`/`biasSlow` = 20/50) computed by aggregating the same candle series (e.g., 4h → 1day) with zero extra API calls.
-- Structure for the SL: the extreme wick high/low of the sweep bar(s). Entry: close of the reclaim bar.
+- Tracks untouched, previously completed liquidity pools: previous day high/low (`usePd`, 17:00 New York close), previous week high/low (`usePw`), Asian range high/low (`useAsia`, 00:00 UTC until London open, intraday ≤ 1h only), equal highs/lows (`useEq`, full-cluster ATR tolerance check), and confirmed fractal swings (`useSwing`). Schema defaults turn all 5 pools on with `reclaimBars = 2`, `useTrendFilter = false`, `useFibLimit = true`, and `limitExpiryBars = 6`.
+- Triggers when price pierces a fresh pool by at most `maxBreachAtr × ATR` (default 1.0) and closes back inside within `reclaimBars` (1–3). Each pool fires at most once (must be untouched before the sweep starts). Opposing sweeps on the same bar are skipped.
+- Optional higher-timeframe EMA trend filter (`useTrendFilter`, `biasFast`/`biasSlow` = 20/50) computed by aggregating the same candle series (e.g., 4h → 1day) with zero extra API calls.
+- Structure for the SL: the extreme wick high/low across the full sweep bar(s). Entry: either a pending pullback limit at 50% `(high + low) / 2` of the last closed candle (`useFibLimit = true`, skipping wrong-side closes; unfilled limits cancel at `limitExpiryBars` or TP1, while filled trades run to SL/TP/`expiryBars` via `close_at_valid_until: false`) or market at the close of the reclaim bar (`useFibLimit = false`).
 
 ## Risk rules (`lib/engine/risk.ts`, shared by every strategy)
 - **Stop loss** = the structure level ∓ `atrBuffer × ATR(14)` (default 1.5).

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { evaluate } from "@/lib/engine/evaluate";
 import { atr } from "@/lib/engine/indicators";
-import { checkInvariants } from "@/lib/engine/risk";
-import { DEFAULT_SETTINGS, LiquiditySweepParams, type Settings } from "@/lib/engine/schema";
+import { applyRisk, checkInvariants } from "@/lib/engine/risk";
+import { DEFAULT_SETTINGS, LiquiditySweepParams, type Settings, type Signal } from "@/lib/engine/schema";
 import { liquiditySweep } from "@/lib/engine/strategies/liquidity-sweep";
+import { updateSignal } from "@/lib/engine/tracker";
 import type { Candle } from "@/lib/engine/types";
 
 const sec = (iso: string) => Date.parse(iso) / 1000;
@@ -33,7 +34,7 @@ describe("liquidity-sweep strategy", () => {
     const sweepBar: Candle = { time: t0 + H4, open: 1.104, high: 1.107, low: 1.102, close: 1.105 }; // pierces 1.106, closes < 1.106
     const series = [...prevBars, bar0, sweepBar];
 
-    const params = LiquiditySweepParams.parse({ usePd: true, useTrendFilter: false, reclaimBars: 1, maxBreachAtr: 1.0 });
+    const params = LiquiditySweepParams.parse({ usePd: true, usePw: false, useAsia: false, useEq: false, useSwing: false, useTrendFilter: false, useFibLimit: false, reclaimBars: 1, maxBreachAtr: 1.0 });
     const atrSeries = atr(series, 14);
     const sig = liquiditySweep.evaluate(series, { pair: "EUR/USD", atr: atrSeries, timeframe: "4h" }, params);
 
@@ -55,7 +56,7 @@ describe("liquidity-sweep strategy", () => {
     const secondSweep: Candle = { time: t0 + H4, open: 1.104, high: 1.1075, low: 1.102, close: 1.1045 };
     const series = [...prevBars, firstSweep, secondSweep];
 
-    const params = LiquiditySweepParams.parse({ usePd: true, useTrendFilter: false, reclaimBars: 1, maxBreachAtr: 1.0 });
+    const params = LiquiditySweepParams.parse({ usePd: true, usePw: false, useAsia: false, useEq: false, useSwing: false, useTrendFilter: false, useFibLimit: false, reclaimBars: 1, maxBreachAtr: 1.0 });
     const sig = liquiditySweep.evaluate(series, { pair: "EUR/USD", atr: atr(series, 14), timeframe: "4h" }, params);
     expect(sig).toBeNull();
   });
@@ -68,7 +69,7 @@ describe("liquidity-sweep strategy", () => {
     const breakoutBar: Candle = { time: t0, open: 1.104, high: 1.112, low: 1.102, close: 1.105 };
     const series = [...prevBars, breakoutBar];
 
-    const params = LiquiditySweepParams.parse({ usePd: true, useTrendFilter: false, reclaimBars: 1, maxBreachAtr: 1.0 });
+    const params = LiquiditySweepParams.parse({ usePd: true, usePw: false, useAsia: false, useEq: false, useSwing: false, useTrendFilter: false, useFibLimit: false, reclaimBars: 1, maxBreachAtr: 1.0 });
     expect(liquiditySweep.evaluate(series, { pair: "EUR/USD", atr: atr(series, 14), timeframe: "4h" }, params)).toBeNull();
   });
 
@@ -81,8 +82,8 @@ describe("liquidity-sweep strategy", () => {
     const reclaimBar: Candle = { time: t0 + H4, open: 1.0935, high: 1.096, low: 1.093, close: 1.095 };
     const series = [...prevBars, pokeBar, reclaimBar];
 
-    const p1 = LiquiditySweepParams.parse({ usePd: true, useTrendFilter: false, reclaimBars: 1, maxBreachAtr: 1.0 });
-    const p2 = LiquiditySweepParams.parse({ usePd: true, useTrendFilter: false, reclaimBars: 2, maxBreachAtr: 1.0 });
+    const p1 = LiquiditySweepParams.parse({ usePd: true, usePw: false, useAsia: false, useEq: false, useSwing: false, useTrendFilter: false, useFibLimit: false, reclaimBars: 1, maxBreachAtr: 1.0 });
+    const p2 = LiquiditySweepParams.parse({ usePd: true, usePw: false, useAsia: false, useEq: false, useSwing: false, useTrendFilter: false, useFibLimit: false, reclaimBars: 2, maxBreachAtr: 1.0 });
     expect(liquiditySweep.evaluate(series, { pair: "EUR/USD", atr: atr(series, 14), timeframe: "4h" }, p1)).toBeNull();
     const sig = liquiditySweep.evaluate(series, { pair: "EUR/USD", atr: atr(series, 14), timeframe: "4h" }, p2);
     expect(sig?.direction).toBe("BUY");
@@ -102,8 +103,8 @@ describe("liquidity-sweep strategy", () => {
     const sellSweep = [...up, { time: t0, open: pdh - 0.001, high: pdh + 0.001, low: pdh - 0.002, close: pdh - 0.0005 }];
     const buySweep = [...up, { time: t0, open: pdl + 0.001, high: pdl + 0.002, low: pdl - 0.001, close: pdl + 0.0005 }];
 
-    const on = LiquiditySweepParams.parse({ usePd: true, useTrendFilter: true, biasFast: 20, biasSlow: 50 });
-    const off = LiquiditySweepParams.parse({ usePd: true, useTrendFilter: false });
+    const on = LiquiditySweepParams.parse({ usePd: true, usePw: false, useAsia: false, useEq: false, useSwing: false, useTrendFilter: true, useFibLimit: false, reclaimBars: 1, biasFast: 20, biasSlow: 50 });
+    const off = LiquiditySweepParams.parse({ usePd: true, usePw: false, useAsia: false, useEq: false, useSwing: false, useTrendFilter: false, useFibLimit: false, reclaimBars: 1 });
 
     expect(liquiditySweep.evaluate(sellSweep, { pair: "EUR/USD", atr: atr(sellSweep, 14), timeframe: "4h" }, on)).toBeNull();
     expect(liquiditySweep.evaluate(sellSweep, { pair: "EUR/USD", atr: atr(sellSweep, 14), timeframe: "4h" }, off)?.direction).toBe("SELL");
@@ -122,6 +123,13 @@ describe("liquidity-sweep strategy", () => {
       timeframe: "4h",
       sessions: ["asia", "london", "newyork", "overlap"],
       risk: { atrPeriod: 14, atrBuffer: 1, rr1: 1.5, rr2: 2.5, minRR: 1.5, maxSpreadPctOfRisk: 10, expiryBars: 48 },
+      params: {
+        ...DEFAULT_SETTINGS.params,
+        "liquidity-sweep": LiquiditySweepParams.parse({
+          usePd: true, usePw: false, useAsia: false, useEq: false, useSwing: false,
+          reclaimBars: 1, useTrendFilter: true, useFibLimit: false,
+        }),
+      },
     };
     const res = evaluate("XAU/USD", series, settings, "4h");
     expect(res.kind).toBe("signal");
@@ -147,7 +155,77 @@ describe("liquidity-sweep strategy", () => {
     // Outside bar sweeping both PDH and PDL while closing in the middle.
     const bothBar: Candle = { time: t0, open: 1.1, high: pdh + 0.0005, low: pdl - 0.0005, close: 1.1 };
     const series = [...prevBars, bothBar];
-    const p = LiquiditySweepParams.parse({ usePd: true, useTrendFilter: false, maxBreachAtr: 1.0 });
+    const p = LiquiditySweepParams.parse({ usePd: true, usePw: false, useAsia: false, useEq: false, useSwing: false, useTrendFilter: false, useFibLimit: false, reclaimBars: 1, maxBreachAtr: 1.0 });
     expect(liquiditySweep.evaluate(series, { pair: "EUR/USD", atr: atr(series, 14), timeframe: "4h" }, p)).toBeNull();
+  });
+
+  it("posts a 50% Fib limit order on the last closed candle and keeps the full sweep extreme as SL", () => {
+    const prevBars = make4hSeries("2026-12-01T22:00:00Z", 6 * 13, 1.1, 0, 0.002);
+    prevBars[prevBars.length - 1] = { ...prevBars[prevBars.length - 1], low: 1.094 };
+    const t0 = prevBars[prevBars.length - 1].time + H4;
+    // Bar 1 pokes below PDL to 1.0920 and closes below; Bar 2 closes strongly at 1.0955 (> its 50% midpoint 1.0944).
+    const pokeBar: Candle = { time: t0, open: 1.095, high: 1.096, low: 1.092, close: 1.0935 };
+    const reclaimBar: Candle = { time: t0 + H4, open: 1.0935, high: 1.0958, low: 1.093, close: 1.0955 };
+    const series = [...prevBars, pokeBar, reclaimBar];
+
+    const p = LiquiditySweepParams.parse({
+      usePd: true, usePw: false, useAsia: false, useEq: false, useSwing: false,
+      reclaimBars: 2, maxBreachAtr: 1.0, useTrendFilter: false, useFibLimit: true, limitExpiryBars: 6,
+    });
+    const sig = liquiditySweep.evaluate(series, { pair: "EUR/USD", atr: atr(series, 14), timeframe: "4h" }, p);
+    expect(sig).not.toBeNull();
+    expect(sig!.direction).toBe("BUY");
+    expect(sig!.order).toBe("limit");
+    expect(sig!.validUntilBars).toBe(6);
+    expect(sig!.entry).toBeCloseTo((1.0958 + 1.093) / 2, 5); // 50% of last closed candle
+    expect(sig!.structureLevel).toBe(1.092); // full sweep extreme across bar 1 & bar 2
+  });
+
+  it("skips a 50% Fib limit when the candle closes on the wrong side of its midpoint", () => {
+    const prevBars = make4hSeries("2026-12-01T22:00:00Z", 6 * 13, 1.1, 0, 0.002);
+    prevBars[prevBars.length - 1] = { ...prevBars[prevBars.length - 1], high: 1.106 };
+    const t0 = prevBars[prevBars.length - 1].time + H4;
+    // SELL sweep closes barely below PDH at 1.1055, which is ABOVE the candle's 50% midpoint (1.1045).
+    const weakClose: Candle = { time: t0, open: 1.102, high: 1.107, low: 1.102, close: 1.1055 };
+    const series = [...prevBars, weakClose];
+
+    const p = LiquiditySweepParams.parse({
+      usePd: true, usePw: false, useAsia: false, useEq: false, useSwing: false,
+      reclaimBars: 1, maxBreachAtr: 1.0, useTrendFilter: false, useFibLimit: true,
+    });
+    expect(liquiditySweep.evaluate(series, { pair: "EUR/USD", atr: atr(series, 14), timeframe: "4h" }, p)).toBeNull();
+  });
+
+  it("risk layer rejects a limit entry not on the pullback side of close", () => {
+    const bars = make4hSeries("2026-12-14T10:00:00Z", 20, 1.1, 0, 0.001);
+    const res = applyRisk(
+      { direction: "SELL", entry: 1.099, structureLevel: 1.102, confluence: 0.6, notes: [], indicators: {}, setup: "pd-sweep", order: "limit" },
+      { pair: "EUR/USD", candles: bars, atr: 0.001, closeTime: bars.at(-1)!.time + H4, risk: DEFAULT_SETTINGS.risk, sessions: ["asia", "london", "newyork", "overlap"], blockWeekend: false },
+    );
+    expect(res).toEqual({ ok: false, reason: "limit-wrong-side" });
+  });
+
+  it("tracker cancels unfilled pullback limits at valid_until but lets filled ones run to SL/TP/expiryBars", () => {
+    const until = sec("2026-12-15T14:00:00Z");
+    const pending: Signal = {
+      id: "lim", pair: "EUR/USD", timeframe: "1h", strategy: "liquidity-sweep", setup: "pd-sweep", direction: "BUY",
+      entry: 1.1, stop_loss: 1.098, take_profit_1: 1.104, take_profit_2: 1.106, rr_ratio: 2, atr: 0.001,
+      session: "london", confidence_score: 0.6, confidence_reason: "", reason_source: "template", indicators: {},
+      created_at: "2026-12-15T08:00:00.000Z", bar_time: sec("2026-12-15T07:00:00Z"), status: "pending", active: true,
+      closed_at: null, result_r: null, bars_open: 0, feed: "twelvedata", order: "limit",
+      valid_until: new Date(until * 1000).toISOString(), close_at_valid_until: false, filled_at: null, setup_key: "k",
+    };
+
+    // Unfilled past valid_until -> cancelled.
+    const unfilled = updateSignal(pending, { high: 1.102, low: 1.1005, close: 1.101, time: until, start: until - 3600, isBarClose: true }, 48)!;
+    expect([unfilled.status, unfilled.active, unfilled.result_r]).toEqual(["cancelled", false, null]);
+
+    // Filled before valid_until, then crosses valid_until -> stays open instead of force-closing!
+    const filled = updateSignal(pending, { high: 1.101, low: 1.0998, close: 1.1005, time: sec("2026-12-15T09:00:00Z"), start: sec("2026-12-15T08:00:00Z"), isBarClose: true }, 48)!;
+    expect(filled.status).toBe("open");
+    const past = updateSignal(filled, { high: 1.102, low: 1.0995, close: 1.101, time: until, start: until - 3600, isBarClose: true }, 48)!;
+    expect([past.status, past.active]).toEqual(["open", true]);
+    const hitTp2 = updateSignal(past, { high: 1.1065, low: 1.101, close: 1.106, time: until + 3600, start: until, isBarClose: true }, 48)!;
+    expect([hitTp2.status, hitTp2.result_r, hitTp2.active]).toEqual(["tp2", 3, false]);
   });
 });

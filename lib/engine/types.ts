@@ -37,4 +37,8 @@ export interface RawSignal {
   indicators: Record<string, number>;
   /** Strategy-specific setup label, e.g. "ema-cross", "breakout-retest", "ob". */
   setup: string;
+  /** market (default) = enter at bar close; limit = pending pullback order at `entry`. */
+  order?: "market" | "limit";
+  /** For limit orders: cancel the unfilled pending order after this many bars. */
+  validUntilBars?: number;
 }

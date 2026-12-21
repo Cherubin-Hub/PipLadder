@@ -41,7 +41,7 @@ for (const strategy of STRATEGY_IDS) {
     const s: Signal = {
       id: `${strategy}-${i}`, pair, timeframe: tf, strategy, setup: res.raw.setup, ...res.levels,
       confidence_score: res.confidence, confidence_reason: "", reason_source: "template", indicators: {},
-      created_at: new Date((bar.time + tfSec) * 1000).toISOString(), bar_time: bar.time, feed: "demo", order: "market", valid_until: null, filled_at: null, setup_key: null,
+      created_at: new Date((bar.time + tfSec) * 1000).toISOString(), bar_time: bar.time, feed: "demo", order: "market", valid_until: null, close_at_valid_until: true, filled_at: null, setup_key: null,
       status: "open", active: true, closed_at: null, result_r: null, bars_open: 0,
     };
     all.push({ ...s });

@@ -34,6 +34,7 @@ export function updateSignal(sig: Signal, r: PriceRange, expiryBars: number): Si
   const reachedDown = (lvl: number) => (buy ? r.low <= lvl : r.high >= lvl);
   const until = s.valid_until ? Date.parse(s.valid_until) / 1000 : null;
   const pastUntil = until !== null && r.time >= until;
+  const closeAtUntil = s.close_at_valid_until !== false;
 
   if (s.status === "pending") {
     // Tracking resumed after the deadline (e.g. downtime): no fills on a later bar.
@@ -46,7 +47,7 @@ export function updateSignal(sig: Signal, r: PriceRange, expiryBars: number): Si
     s.status = "open";
     s.filled_at = at;
     if (reachedDown(s.stop_loss)) return close(s, "sl", -1, at);
-    if (pastUntil) return close(s, "expired", round2(rAt(r.close)), at);
+    if (closeAtUntil && pastUntil) return close(s, "expired", round2(rAt(r.close)), at);
     if (r.isBarClose) s.bars_open += 1;
     return s;
   }
@@ -63,7 +64,7 @@ export function updateSignal(sig: Signal, r: PriceRange, expiryBars: number): Si
     if (reachedUp(s.take_profit_2)) return close(s, "tp2", round2(rAt(s.take_profit_2)), at);
   }
 
-  if (until !== null) {
+  if (until !== null && closeAtUntil) {
     // Day trade: flat by the deadline.
     if (pastUntil) {
       if (s.status === "open") return close(s, "expired", round2(rAt(r.close)), at);

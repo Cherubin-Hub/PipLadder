@@ -65,7 +65,7 @@ function run(pair: string, candles: Candle[]) {
           id: `${i}`, pair, timeframe: "1h", strategy: "smc", setup: res.raw.setup, ...levels,
           confidence_score: res.confidence, confidence_reason: "", reason_source: "template", indicators: {},
           created_at: new Date((bar.time + 3600) * 1000).toISOString(), bar_time: bar.time, feed: "twelvedata",
-          order: "market", valid_until: null, filled_at: null, setup_key: null,
+          order: "market", valid_until: null, close_at_valid_until: true, filled_at: null, setup_key: null,
           status: "open", active: true, closed_at: null, result_r: null, bars_open: 0, announced, lead,
         });
       }

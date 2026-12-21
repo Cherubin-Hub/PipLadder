@@ -24,7 +24,7 @@ function Levels({ s, price }: { s: Signal; price: number | null }) {
   const rows: Row[] = [
     { key: "tp2", label: "TP2", v: s.take_profit_2, tone: "long" },
     { key: "tp1", label: "TP1", v: s.take_profit_1, tone: "long" },
-    { key: "entry", label: "Entry", v: s.entry, tone: "entry" },
+    { key: "entry", label: s.order === "limit" ? "Limit" : "Entry", v: s.entry, tone: "entry" },
     { key: "sl", label: "Stop", v: s.stop_loss, tone: "short" },
   ];
   if (price !== null && s.active) rows.push({ key: "now", label: "Now", v: price, tone: "now" });
@@ -121,7 +121,7 @@ export const SignalCard = memo(function SignalCard({ signal: s, price, selected,
       <div className="border-t border-rule px-3 py-2">
         <p className={`text-sm leading-relaxed text-body ${selected ? "" : "line-clamp-3"}`}>{s.confidence_reason}</p>
         <p className="mt-1 text-xs text-muted">
-          {STRATEGY_NAME[s.strategy]}, {setupText(s.setup)} setup, {sessionText(s.session)}.{" "}
+          {STRATEGY_NAME[s.strategy]}, {setupText(s.setup)} setup{s.order === "limit" ? " (limit order)" : ""}, {sessionText(s.session)}.{" "}
           {s.reason_source === "template"
             ? "Rule-based explanation."
             : `Explanation written by ${s.reason_source === "gemini" ? "Gemini" : "Claude"}; levels computed by rules.`}

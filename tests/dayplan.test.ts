@@ -52,7 +52,7 @@ describe("pending limit orders", () => {
     session: "london", confidence_score: 0.6, confidence_reason: "", reason_source: "template", indicators: {},
     created_at: "2026-12-15T08:00:00.000Z", bar_time: sec("2026-12-15T07:00:00Z"), status: "pending", active: true,
     closed_at: null, result_r: null, bars_open: 0, feed: "twelvedata", order: "limit",
-    valid_until: new Date(until * 1000).toISOString(), filled_at: null, setup_key: "k",
+    valid_until: new Date(until * 1000).toISOString(), close_at_valid_until: true, filled_at: null, setup_key: "k",
   };
   const bar = (closeIso: string, high: number, low: number, close: number) => ({ high, low, close, time: sec(closeIso), start: sec(closeIso) - 3600, isBarClose: true });
 

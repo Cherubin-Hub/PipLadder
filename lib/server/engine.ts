@@ -94,7 +94,11 @@ class Engine {
       // can't be tracked. Close them at 0R instead of scoring them against unrelated prices.
       const at = new Date(this.feed.now() * 1000).toISOString();
       for (const sig of stillOpen) {
-        await upsertSignal({ ...sig, active: false, status: sig.status === "tp1" ? "tp1" : "expired", result_r: sig.status === "tp1" ? sig.result_r : 0, closed_at: at });
+        await upsertSignal(
+          sig.status === "pending"
+            ? { ...sig, active: false, status: "cancelled", result_r: null, closed_at: at }
+            : { ...sig, active: false, status: sig.status === "tp1" ? "tp1" : "expired", result_r: sig.status === "tp1" ? sig.result_r : 0, closed_at: at },
+        );
       }
       this.active = [];
     } else {
@@ -178,7 +182,7 @@ class Engine {
     this.lastPrice.set(pair, bar.close);
 
     // 1) Track existing signals against the full closed bar (catches wicks ticks missed).
-    this.track(pair, { high: bar.high, low: bar.low, close: bar.close, time: bar.time + TF_SECONDS[this.settings.timeframe], isBarClose: true });
+    this.track(pair, { high: bar.high, low: bar.low, close: bar.close, time: bar.time + TF_SECONDS[this.settings.timeframe], start: bar.time, isBarClose: true });
 
     this.emit({ type: "bar", pair, bar, overlays: this.overlays(pair, 3) });
 

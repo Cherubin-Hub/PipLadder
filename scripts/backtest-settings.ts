@@ -15,7 +15,7 @@
  *   SMC:  --swing=3  --bos=30  --ob=10  --prefer=fvg|ob
  *   S/R:  --swing=3  --zones=120  --merge=0.25  --retest=20  --wick=0.5
  *   EMA:  --fast=20  --slow=50  --rsi=14  --rsimid=50  --lookback=10
- *   Sweep: --pd=on|off --pw=on|off --asia=on|off --eq=on|off --swings=on|off --reclaim=1 --breach=1 --trend=on|off --biasfast=20 --biasslow=50
+ *   Sweep: --pd=on|off --pw=on|off --asia=on|off --eq=on|off --swings=on|off --reclaim=2 --breach=1 --trend=on|off --biasfast=20 --biasslow=50 --fiblimit=on|off --limitexp=6
  *
  * It also counts any published signal whose levels break the rules (stop or target on the
  * wrong side, reward:risk below the minimum); that number should always be 0.
@@ -45,7 +45,7 @@ const args = new Map(
 );
 const KNOWN = ["preset", "strategy", "tf", "pairs", "sessions", "weekend", "atr", "buffer", "rr1", "rr2", "minrr", "spread", "expire",
   "swing", "bos", "ob", "prefer", "zones", "merge", "retest", "wick", "fast", "slow", "rsi", "rsimid", "lookback",
-  "pd", "pw", "asia", "eq", "swings", "reclaim", "breach", "trend", "biasfast", "biasslow"];
+  "pd", "pw", "asia", "eq", "swings", "reclaim", "breach", "trend", "biasfast", "biasslow", "fiblimit", "limitexp"];
 const unknown = [...args.keys()].filter((k) => !KNOWN.includes(k));
 if (unknown.length) fail(`Unknown option: --${unknown.join(", --")}. See the top of scripts/backtest-settings.ts.`);
 
@@ -110,6 +110,8 @@ function buildSettings(): Settings {
   if (args.has("trend")) ls.useTrendFilter = args.get("trend") !== "off";
   set(ls, "biasFast", num("biasfast"));
   set(ls, "biasSlow", num("biasslow"));
+  if (args.has("fiblimit")) ls.useFibLimit = args.get("fiblimit") !== "off";
+  set(ls, "limitExpiryBars", num("limitexp"));
   // Same validation as the Settings page: out-of-range values are refused, not clamped.
   const parsed = SettingsSchema.safeParse(s);
   if (!parsed.success) fail("Invalid settings:\n" + parsed.error.issues.map((i) => `  ${i.path.join(".")}: ${i.message}`).join("\n"));
@@ -142,7 +144,7 @@ function simulate(settings: Settings, data: Map<string, Candle[]>): Run {
       const bar = candles[i];
       active = active.flatMap((s) => {
         const cur = updateSignal(s, { high: bar.high, low: bar.low, close: bar.close, time: bar.time + tfSec, start: bar.time, isBarClose: true }, settings.risk.expiryBars) ?? s;
-        if (!cur.active) {
+        if (!cur.active && cur.status !== "cancelled") {
           const r = cur.result_r ?? 0;
           trades.push({ time: cur.bar_time, pair, r, net: r - spread / toPips(pair, Math.abs(cur.entry - cur.stop_loss)) });
         }
@@ -153,14 +155,18 @@ function simulate(settings: Settings, data: Map<string, Candle[]>): Run {
       published++;
       if (checkInvariants(res.levels)) invalid++;
       if (active.some((a) => a.direction === res.levels.direction)) continue;
-      // Enter at the signal bar's close, as a user acting on the signal would.
-      const levels = { ...res.levels, entry: bar.close };
+      const isLimit = res.raw.order === "limit";
+      // Market orders enter at the signal bar's close; limit orders wait at their published pullback level.
+      const levels = isLimit ? res.levels : { ...res.levels, entry: bar.close };
       if (checkInvariants(levels)) continue;
+      const closeTime = bar.time + tfSec;
+      const validUntil = isLimit && res.raw.validUntilBars ? new Date((closeTime + res.raw.validUntilBars * tfSec) * 1000).toISOString() : null;
       active.push({
         id: `${i}`, pair, timeframe: tf, strategy: settings.strategy, setup: res.raw.setup, ...levels,
         confidence_score: res.confidence, confidence_reason: "", reason_source: "template", indicators: {},
-        created_at: new Date((bar.time + tfSec) * 1000).toISOString(), bar_time: bar.time, feed: "twelvedata", order: "market",
-        valid_until: null, filled_at: null, setup_key: null, status: "open", active: true, closed_at: null, result_r: null, bars_open: 0,
+        created_at: new Date(closeTime * 1000).toISOString(), bar_time: bar.time, feed: "twelvedata", order: isLimit ? "limit" : "market",
+        valid_until: validUntil, close_at_valid_until: !isLimit, filled_at: null, setup_key: null,
+        status: isLimit ? "pending" : "open", active: true, closed_at: null, result_r: null, bars_open: 0,
       });
     }
   }
@@ -246,7 +252,7 @@ function main() {
   }
   console.log(
     `\nR = multiples of the risk per trade, after an estimated spread (${mine.pairs.map((p) => `${p} ${instrument(p).typicalSpreadPips}p`).join(", ")}).` +
-      "\nEntries at the signal bar's close; signals still open at the end are left out. Slippage and commission are not included." +
+      "\nMarket entries at the signal bar's close; limit orders wait at their published level. Signals still open at the end are left out. Slippage and commission are not included." +
       "\nA result that holds in only one half, or that comes from trying many settings on the same data, is likely to be luck." +
       "\nFor analysis and education only; not financial advice.",
   );

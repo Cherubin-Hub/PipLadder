@@ -49,8 +49,10 @@ export const SignalSchema = z.object({
   feed: z.enum(FEEDS).default("demo"),
   /** market = enter at the signal bar's close; limit = pending order at `entry`. */
   order: z.enum(["market", "limit"]).default("market"),
-  /** ISO time a limit order expires if unfilled, and when a filled one is closed (day end). */
+  /** ISO time a limit order expires if unfilled, and (when close_at_valid_until is true) when a filled one closes. */
   valid_until: z.string().nullable().default(null),
+  /** True for day-trade limits (flatten filled trade at valid_until); false for pullback limits (valid_until only cancels unfilled orders). */
+  close_at_valid_until: z.boolean().default(true),
   filled_at: z.string().nullable().default(null),
   /** Identifies the zone a day-plan setup came from, so one zone is used once. */
   setup_key: z.string().nullable().default(null),
@@ -81,18 +83,20 @@ export const SmcParams = z.object({
 });
 export const LiquiditySweepParams = z.object({
   usePd: z.boolean().default(true),
-  usePw: z.boolean().default(false),
-  useAsia: z.boolean().default(false),
-  useEq: z.boolean().default(false),
-  useSwing: z.boolean().default(false),
-  reclaimBars: z.number().int().min(1).max(3).default(1),
+  usePw: z.boolean().default(true),
+  useAsia: z.boolean().default(true),
+  useEq: z.boolean().default(true),
+  useSwing: z.boolean().default(true),
+  reclaimBars: z.number().int().min(1).max(3).default(2),
   maxBreachAtr: z.number().min(0.1).max(5).default(1.0),
   swingStrength: z.number().int().min(2).max(10).default(3),
   swingLookback: z.number().int().min(20).max(200).default(120),
   eqTolAtr: z.number().min(0.05).max(1).default(0.2),
-  useTrendFilter: z.boolean().default(true),
+  useTrendFilter: z.boolean().default(false),
   biasFast: z.number().int().min(5).max(50).default(20),
   biasSlow: z.number().int().min(10).max(60).default(50),
+  useFibLimit: z.boolean().default(true),
+  limitExpiryBars: z.number().int().min(1).max(48).default(6),
 });
 
 export type EmaRsiParams = z.infer<typeof EmaRsiParams>;

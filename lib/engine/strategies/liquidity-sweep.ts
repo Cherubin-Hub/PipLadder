@@ -335,6 +335,8 @@ export const liquiditySweep: Strategy<LiquiditySweepParams> = {
     { key: "useTrendFilter", label: "Higher-timeframe EMA trend filter", type: "boolean" },
     { key: "biasFast", label: "Trend fast EMA", type: "int", min: 5, max: 50, help: "On aggregated higher-timeframe bars (daily for 4h)", visibleWhenAny: ["useTrendFilter"] },
     { key: "biasSlow", label: "Trend slow EMA", type: "int", min: 10, max: 60, help: "Must be longer than fast EMA", visibleWhenAny: ["useTrendFilter"] },
+    { key: "useFibLimit", label: "50% Fib limit entry", type: "boolean", help: "Place a pending limit at 50% of the closed candle instead of entering at the close" },
+    { key: "limitExpiryBars", label: "Limit expiry (bars)", type: "int", min: 1, max: 48, help: "Cancel an unfilled 50% limit order after this many bars", visibleWhenAny: ["useFibLimit"] },
   ],
   warmup: (p) => Math.max(p.useSwing || p.useEq ? p.swingLookback + p.swingStrength * 2 + 5 : 40, p.useTrendFilter ? 100 : 0),
 
@@ -423,6 +425,10 @@ export const liquiditySweep: Strategy<LiquiditySweepParams> = {
     }
 
     const buy = best.dir === "BUY";
+    const entry = p.useFibLimit ? (bar.high + bar.low) / 2 : bar.close;
+    // Skip when the candle closed on the wrong side of its 50% midpoint (no valid pullback limit).
+    if (p.useFibLimit && (buy ? entry >= bar.close : entry <= bar.close)) return null;
+
     const poolName = POOL_LABEL[best.pool.kind];
     const barsTaken = i - best.sweepStart + 1;
     const poolBonus = best.pool.kind === "pd" || best.pool.kind === "pw" ? 0.14 : best.pool.kind === "eq" ? 0.1 : 0.05;
@@ -430,15 +436,19 @@ export const liquiditySweep: Strategy<LiquiditySweepParams> = {
 
     return {
       direction: best.dir,
-      entry: bar.close,
+      entry,
       structureLevel: best.extreme,
       confluence,
       setup: `${best.pool.kind}-sweep`,
+      order: p.useFibLimit ? "limit" : "market",
+      ...(p.useFibLimit ? { validUntilBars: p.limitExpiryBars } : {}),
       notes: [
         `Price swept the ${poolName} ${best.pool.side} (${best.pool.price.toPrecision(6)}) by ${best.breachAtr.toFixed(2)}×ATR and closed back ${buy ? "above" : "below"} it${barsTaken > 1 ? ` after ${barsTaken} bars` : ""}`,
-        p.useTrendFilter
-          ? `aligned with the higher-timeframe EMA ${p.biasFast}/${p.biasSlow} ${bias} trend`
-          : `higher-timeframe trend filter off`,
+        p.useFibLimit
+          ? `pending limit entry at the 50% level of the closed candle (cancels after ${p.limitExpiryBars} bars if unfilled or if TP1 hits first)`
+          : p.useTrendFilter
+            ? `aligned with the higher-timeframe EMA ${p.biasFast}/${p.biasSlow} ${bias} trend`
+            : `higher-timeframe trend filter off`,
         `stop anchored beyond the sweep ${buy ? "low" : "high"} (${best.extreme.toPrecision(6)})`,
       ],
       indicators: {
@@ -447,6 +457,7 @@ export const liquiditySweep: Strategy<LiquiditySweepParams> = {
         breachAtr: best.breachAtr,
         atr: a,
         ...(p.useTrendFilter ? { biasAligned: 1 } : {}),
+        ...(p.useFibLimit ? { fib50: entry } : {}),
       },
     };
   },

@@ -54,6 +54,10 @@ export function applyRisk(raw: RawSignal, ctx: RiskCtx): RiskResult {
   const riskDist = Math.abs(entry - sl);
   if (!Number.isFinite(riskDist) || riskDist <= 0) return { ok: false, reason: "zero-risk" };
   if (buy ? sl >= entry : sl <= entry) return { ok: false, reason: "stop-wrong-side" };
+  // A pending limit order must sit on the pullback side of the signal bar's close.
+  if (raw.order === "limit" && (buy ? entry >= bar.close : entry <= bar.close)) {
+    return { ok: false, reason: "limit-wrong-side" };
+  }
   // Trigger bar already traded through the stop → no valid trade.
   if (buy ? bar.low <= sl : bar.high >= sl) return { ok: false, reason: "stopped-intrabar" };
 

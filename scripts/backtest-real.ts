@@ -136,7 +136,7 @@ function simulate(pair: string, tf: Timeframe, candles: Candle[], strategy: Stra
     active.push({
       id: `${i}`, pair, timeframe: tf, strategy, setup: res.raw.setup, ...levels,
       confidence_score: res.confidence, confidence_reason: "", reason_source: "template", indicators: {},
-      created_at: new Date((bar.time + tfSec) * 1000).toISOString(), bar_time: bar.time, feed: "twelvedata", order: "market", valid_until: null, filled_at: null, setup_key: null,
+      created_at: new Date((bar.time + tfSec) * 1000).toISOString(), bar_time: bar.time, feed: "twelvedata", order: "market", valid_until: null, close_at_valid_until: true, filled_at: null, setup_key: null,
       status: "open", active: true, closed_at: null, result_r: null, bars_open: 0,
     });
   }
@@ -172,7 +172,7 @@ function simulateDayPlan(pair: string, candles: Candle[], settings: Settings): {
       id: `${i}`, pair, timeframe: "1h", strategy: "smc", setup: res.raw.setup, ...res.levels,
       confidence_score: res.confidence, confidence_reason: "", reason_source: "template", indicators: {},
       created_at: new Date(end * 1000).toISOString(), bar_time: bar.time, feed: "twelvedata", order: "limit",
-      valid_until: new Date(res.validUntil * 1000).toISOString(), filled_at: null, setup_key: res.key,
+      valid_until: new Date(res.validUntil * 1000).toISOString(), close_at_valid_until: true, filled_at: null, setup_key: res.key,
       status: "pending", active: true, closed_at: null, result_r: null, bars_open: 0,
     });
   }
@@ -214,7 +214,7 @@ function simulateConfirmed(pair: string, candles: Candle[], settings: Settings, 
       id: `${i}`, pair, timeframe: "1h", strategy: "smc", setup: res.raw.setup, ...levels,
       confidence_score: res.confidence, confidence_reason: "", reason_source: "template", indicators: {},
       created_at: new Date(end * 1000).toISOString(), bar_time: bar.time, feed: "twelvedata", order: "market",
-      valid_until: dayEnd ? new Date(until * 1000).toISOString() : null, filled_at: null, setup_key: null,
+      valid_until: dayEnd ? new Date(until * 1000).toISOString() : null, close_at_valid_until: true, filled_at: null, setup_key: null,
       status: "open", active: true, closed_at: null, result_r: null, bars_open: 0,
     });
   }

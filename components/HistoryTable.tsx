@@ -14,11 +14,13 @@ const STRATEGIES = [
 ];
 const STATUSES = [
   { id: "", label: "Any outcome" },
+  { id: "pending", label: "Pending" },
   { id: "open", label: "Open" },
   { id: "tp1", label: "TP1 hit" },
   { id: "tp2", label: "TP2 hit" },
   { id: "sl", label: "Stopped out" },
   { id: "expired", label: "Expired" },
+  { id: "cancelled", label: "Cancelled" },
 ];
 const SOURCES = [
   { id: "twelvedata", label: "Live (Twelve Data)" },
