@@ -130,7 +130,7 @@ export function SettingsForm() {
     <form onSubmit={save} className="mx-auto w-full max-w-4xl px-3 py-6 sm:px-4">
       <h1 className="text-xl font-semibold tracking-tight">Settings</h1>
       <p className="mt-1 max-w-[70ch] text-sm text-muted">
-        Choose how signals are found and how much risk each one may carry.{" "}
+        Fine-tune the active setup and how much risk each signal may carry.{" "}
         {meta.hosted ? "The next hourly scan uses saved changes" : "Saving restarts the engine with the new rules"}; past signals stay in History.
       </p>
       <p className="mt-2 max-w-[70ch] text-sm text-muted">
@@ -141,28 +141,16 @@ export function SettingsForm() {
         ) : (
           <>Saved settings: your own, not one of the recommended setups. </>
         )}
-        To switch to a tested setup in one click, open{" "}
+        To switch strategies or setups, open{" "}
         <Link href="/setups" className="text-text underline underline-offset-2 hover:text-entry">
           Setups
         </Link>
         .
       </p>
 
-      {/* Strategy */}
-      <Section title="Strategy" note="Only the selected strategy scans the market. Each keeps its own parameters.">
-        <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Strategy">
-          {meta.strategies.map((st) => {
-            const on = st.id === s.strategy;
-            return (
-              <label key={st.id} className={`cursor-pointer rounded-md border p-3 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-entry ${on ? "border-entry bg-raised" : "border-rule hover:border-rule-strong"}`}>
-                <input type="radio" name="strategy" className="sr-only" checked={on} onChange={() => patch({ strategy: st.id })} />
-                <span className="block font-medium">{st.name}</span>
-                <span className="mt-1 block text-xs leading-relaxed text-muted">{st.summary}</span>
-              </label>
-            );
-          })}
-        </div>
-        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+      {/* Active strategy parameters (chosen on /setups) */}
+      <Section title={`Strategy: ${active.name}`} note={active.summary}>
+        <div className="grid gap-4 sm:grid-cols-3">
           {visibleFields.map((f) => {
             const v = activeParams[f.key];
             return f.type === "boolean" ? (
