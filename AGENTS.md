@@ -1,3 +1,150 @@
+# Pip Ladder: guide for AI agents
+
+Read this before changing anything. It tells you what this app is, how it is built and which rules to keep.
+
+**Keep this file current.** If your change makes something here wrong or incomplete, update this file in the same change. This includes a new page, route, script, setting, strategy, environment variable or rule. You may edit any part of it except the `nextjs-agent-*` blocks at the bottom, which `next dev` rewrites. Keep it short and factual, and never put secrets, keys or machine-specific paths in it, because the repository is public.
+
+## What the app is
+
+Pip Ladder is a forex signal reader. It watches currency pairs and gold, and gives **Entry, Stop Loss and Take Profit** levels from fixed, testable rules.
+
+- It is for analysis and education. It never places trades and is not financial advice. Keep that disclaimer visible in the UI and in any explanation of a signal.
+- **Code computes, AI explains.** Every price, indicator value and reward:risk comes from deterministic code in `lib/engine/`. The AI model (Claude or Gemini, chosen in Settings) only writes 1–3 sentences about a finished signal and can never change a level. If the AI call fails or is slow, a template text is used, so a signal never waits on it.
+- Strategies use **closed candles only**, so signals never repaint.
+- For the trading rules (strategies, risk, sessions, pip math, output contract), load the `forex-analyst` skill in `.claude/skills/forex-analyst/SKILL.md` before touching `lib/engine/**`, `lib/market/**` or `lib/ai/explain.ts`.
+
+## Features
+
+- **Signals** (dashboard and History): the active strategy runs on every closed candle. Each signal is tracked to TP1 (the stop then moves to entry), TP2, the stop or expiry, and its result is shown in R.
+- **Watch zones** (`lib/engine/watchzones.ts`, Smart Money only): fresh order blocks and fair value gaps that price has not come back to yet. Each one shows the level that would fire a signal and where the stop would go. They are levels to watch, not trades. In the 1h backtest, 99% of signals came from a zone listed beforehand (median 3 hours ahead), and about 1 in 5 zones became a signal.
+- **Setups** (`/setups`, `lib/engine/presets.ts`): backtested combinations of strategy, timeframe, sessions and risk. Choosing one saves it to Settings at once, with Undo. It keeps the user's pairs, data source, credits and AI settings.
+- **Day plan** (`lib/engine/dayplan.ts`): 1h Smart Money setups posted in advance as limit orders, with a 4h trend filter. Its backtest was weaker than confirmed entries, so the engine does **not** use it. It stays for `backtest:real` only. Do not wire it into the app without a new backtest.
+
+## Stack
+
+- Next.js 16 (App Router) with React 19 and TypeScript. Read the Next.js note at the bottom of this file first.
+- Tailwind CSS 4, with a dark UI. The interface text is in English: plain words, sentence case, no jargon without an explanation.
+- zod v4 for every schema (`lib/engine/schema.ts`), and vitest for tests.
+- Charts: `lightweight-charts`.
+- Market data: Twelve Data (`lib/market/twelvedata.ts`), or a demo feed with simulated prices when there is no key.
+- Node **24** (`engines` in `package.json`).
+
+## Two ways it runs
+
+| | Local | Hosted |
+|---|---|---|
+| When | `DATABASE_URL` is not set | `DATABASE_URL` is set |
+| Storage | sql.js file `data/fx.db` | Supabase Postgres, schema `pip` |
+| Engine | A live loop in the server process (`lib/server/engine.ts`), streamed to the browser over SSE (`app/api/stream`) | The `hourly-scan` Vercel Schedule (`vercel.json`) calls `app/api/cron/scan`, which runs `lib/server/scan.ts` at minute 2 of every hour |
+| Saving settings | Restarts the engine | The next hourly scan uses them |
+| Login | Open | Supabase Auth through `proxy.ts`: pages redirect to `/login`, API routes answer 401 |
+
+`lib/server/db.ts` picks the storage backend. Both implement the `Store` interface in `lib/server/store.ts`, so a storage change must be made in both `db-sqlite.ts` and `db-postgres.ts`. Database changes go in a new file in `db/migrations/`, applied with `npm run db:migrate`.
+
+**Supabase:** the tables live in the `pip` schema. That schema is not exposed to the Supabase Data API, and every table has row level security on with no policies. The app reaches the data only from the server through `DATABASE_URL`. A new table needs the same treatment in its migration. Users are created in the Supabase dashboard, and sign-ups stay off.
+
+## Environment variables
+
+Set them in `.env.local` (git-ignored) and in the Vercel project. `.env.local.example` lists them with comments. All are optional: with none, the app runs locally on the demo feed with template explanations.
+
+| Variable | Purpose |
+|---|---|
+| `TWELVEDATA_API_KEY` | Live prices. Without it, the demo feed is used. |
+| `ANTHROPIC_API_KEY` | Claude explanations. Locally, `ant auth login` can stand in for it. |
+| `ANTHROPIC_MODEL` | Optional Claude model override (default in `lib/ai/explain.ts`). |
+| `GEMINI_API_KEY` | Gemini explanations. With `aiProvider: "auto"`, Claude is used if its key is set, otherwise Gemini. |
+| `GEMINI_MODEL` | Optional Gemini model override. |
+| `DATABASE_URL` | Supabase Postgres (transaction pooler). Turns on hosted mode. |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Turn on the login gate. |
+| `PIP_DB_FILE` | Local mode only: use another sql.js file instead of `data/fx.db`, for tests and scripts. |
+
+A new variable must be added to `.env.local.example` (name and comment only, no value) and to this table.
+
+## Where things are
+
+```
+app/                pages: / (dashboard), /history, /setups, /settings, /login
+app/api/            settings, signals, snapshot, scan, stream (SSE), cron/scan (scheduled, private)
+components/         one file per UI piece (SignalCard, WatchZones, SettingsForm, SetupsPage, Nav, skeletons)
+lib/engine/         pure, testable logic: indicators, pips, sessions, risk, tracker, strategies/,
+                    watchzones, dayplan, presets (the tested setups on /setups), schema (zod)
+lib/market/         Twelve Data feed, demo feed, synthetic market
+lib/server/         engine loop, hourly scan, storage backends
+lib/ai/explain.ts   Claude/Gemini explanation with timeout and template fallback
+lib/supabase/       Supabase client and config for login
+scripts/            backtests, db migration, one-off scan
+tests/              vitest unit tests
+proxy.ts            login gate (this Next.js version uses proxy.ts, not middleware.ts)
+```
+
+Settings flow: `GET /api/settings` returns `{settings, meta}`, `PUT /api/settings` validates and saves. `SettingsSchema.parse` fills in defaults for missing fields, so a new setting needs a default.
+
+## How to add things
+
+**A setting**
+1. Add it to `SettingsSchema` in `lib/engine/schema.ts` **with a default**, so settings already saved keep working.
+2. Add validation for any rule between fields in `PUT` in `app/api/settings/route.ts`.
+3. Add the control to `components/SettingsForm.tsx`, with a short plain-English help line.
+4. Use it in the engine. If it changes signals, check that the live engine (`lib/server/engine.ts`), the hourly scan (`lib/server/scan.ts`) and the backtests all read it.
+
+**A strategy**
+1. Add its id to `STRATEGY_IDS` and its params schema (with defaults) to `lib/engine/schema.ts`. Add the params to `SettingsSchema.params`.
+2. Write it in `lib/engine/strategies/<id>.ts`, implementing `Strategy<P>` from `strategies/index.ts`: `params`, `fields` (these build the Settings form), `warmup` and `evaluate`. Use closed candles only, and return a structure level for the stop. The shared risk layer sets the stop, targets and filters.
+3. Register it in `STRATEGIES` in `strategies/index.ts`, and add its name to `STRATEGY_NAME` in `lib/client/labels.ts`.
+4. Add tests, run it with `npm run backtest:real` on the cached history, and report the results with their weak spots.
+5. Update the `forex-analyst` skill and this file.
+
+**A setup:** add it to `PRESETS` in `lib/engine/presets.ts`. Give its numbers from `npm run backtest:settings -- --preset=<id>`, and explain in its text why it works and where it is weak.
+
+**A page:** add it under `app/`, and add a link in `components/Nav.tsx`. The header must still fit at 320px wide. `proxy.ts` protects new pages automatically.
+
+## Commands
+
+| Command | Use |
+|---|---|
+| `npm run dev` | Start the app at http://localhost:3000 |
+| `npm test` | Unit tests (must pass before any commit) |
+| `npx tsc --noEmit` and `npm run lint` | Type check and lint (must pass before any commit) |
+| `npm run backtest:real` | Backtest on real history cached in `data/history/` |
+| `npm run backtest:settings` | Compare your settings, or a setup with `--preset=<id>`, with the defaults |
+| `npm run db:migrate` | Apply `db/migrations/` to Supabase |
+| `npm run scan` | Run one scan now |
+
+## Rules
+
+**Safety and privacy**
+- The GitHub repository is **public**, and a push to `main` deploys production on Vercel. Commit or push only when the person you work for asks.
+- Never print, log or commit secrets. Keys live in `.env.local`, which is git-ignored. `.env.local.example` lists the names only.
+- Do not commit `.claude/launch.json`. It holds local machine settings.
+- Never enter passwords for the user. When a sign-in is needed, the user signs in.
+- A local dev server may point at the real Supabase database. In browser tests, do not save settings or write data for real: intercept or mock the request.
+
+**Data and backtests**
+- Twelve Data credits are limited (free plan: 8 a minute, 800 a day). Backtests and experiments use the cached history in `data/history/`. Do not download history unless the user asks.
+- Present a backtest result with its trade count, win rate, average R, biggest drop and test period, plus its weak spots. A past result does not promise future ones.
+- A new or changed setup in `lib/engine/presets.ts` must have numbers you reproduced with `npm run backtest:settings -- --preset=<id>`. Keep `tests/presets.test.ts` passing.
+
+**Code**
+- Keep engine code pure and shared: the live engine, the hourly scan and the backtests call the same functions.
+- Add or update tests in `tests/` when you change logic in `lib/engine/`.
+- UI changes must work at 320px wide and on desktop, keep a visible keyboard focus, and give icon-only buttons an accessible name.
+- Do not show a BUY or SELL with colour alone: keep the text or icon too (`components/DirectionMark.tsx`).
+
+**UI look** (tokens in the `@theme` block of `app/globals.css`; use them, not raw hex values)
+- Dark and quiet: `ink` page background, `panel` and `raised` surfaces, `rule` borders, `text`, `body` and `muted` for text.
+- Colour carries meaning only: `long` (green) for buy, `short` (red) for sell, `entry` (amber) for entry levels.
+- Inter for text, JetBrains Mono for prices and numbers. Small corner radius (`radius-sm` 2px, `radius-md` 4px).
+- While data loads, show a skeleton shaped like the content (`components/Skeleton.tsx`, `components/LoadingSkeletons.tsx`), not a spinner.
+- Shared wording for codes (strategy names, statuses, sessions) lives in `lib/client/labels.ts`. Reuse it so every page says the same thing.
+
+## Troubleshooting
+
+- **"fetch failed" or `UNABLE_TO_VERIFY_LEAF_SIGNATURE` on Twelve Data or AI calls:** the network re-signs HTTPS traffic with a company certificate. `instrumentation.ts` loads the operating system's certificates through `lib/server/system-ca.ts` (not on Vercel). It needs Node 24, so check the Node version first.
+- **No signals:** check the sessions, the weekend rule and the minimum R:R in Settings. Signals only appear inside the chosen sessions.
+- **Twelve Data limit reached:** the credit budget is set in Settings (`creditsPerMinute`, `creditsPerDay`). Each scan costs about 1 credit per pair.
+
+**Next.js 16 note:** this is not the Next.js in your training data. Check `node_modules/next/dist/docs/` before writing Next.js code (see the managed block below).
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
