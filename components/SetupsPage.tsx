@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { applyPreset, PRESETS, presetMatches, STYLE_NAME, type Preset, type PresetStyle } from "@/lib/engine/presets";
 import type { SessionName, Settings, StrategyId } from "@/lib/engine/schema";
 import { Skeleton } from "./Skeleton";
+import { ui } from "@/lib/client/ui";
 
 interface Meta {
   strategies: { id: StrategyId; name: string }[];
@@ -92,10 +93,10 @@ export function SetupsPage() {
 
   if (!saved || !meta) {
     return (
-      <div className="mx-auto w-full max-w-5xl px-3 py-6 sm:px-4">
-        <h1 className="text-xl font-semibold tracking-tight">Recommended setups</h1>
+      <div className={`${ui.page} max-w-5xl`}>
+        <h1 className={ui.title}>Recommended setups</h1>
         {loadError ? (
-          <div role="alert" className="mt-4 max-w-md rounded-md border border-short/60 bg-panel p-4">
+          <div role="alert" className={`${ui.alert} mt-4 max-w-md`}>
             <p className="text-sm text-body">Setups could not be loaded. {loadError}</p>
             <button
               type="button"
@@ -103,7 +104,7 @@ export function SetupsPage() {
                 setLoadError(null);
                 setLoadTry((n) => n + 1);
               }}
-              className="mt-3 min-h-10 rounded border border-rule px-3 text-sm hover:border-muted"
+              className={`${ui.btnSecondary} mt-3`}
             >
               Try again
             </button>
@@ -154,32 +155,35 @@ export function SetupsPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-3 py-6 sm:px-4">
-      <h1 className="text-xl font-semibold tracking-tight">Recommended setups</h1>
-      <p className="mt-1 max-w-[75ch] text-sm text-muted">
+    <div className={`${ui.page} max-w-5xl`}>
+      <h1 className={ui.title}>Recommended setups</h1>
+      <p className={ui.intro}>
         Ready-made combinations of strategy, timeframe, trading hours and risk rules, each tested on real prices. Choosing one saves it
         straight away and updates your Settings; past signals stay in History. To fine-tune any value afterwards, open{" "}
-        <Link href="/settings" className="text-text underline underline-offset-2 hover:text-entry">
+        <Link href="/settings" className={ui.link}>
           Settings
         </Link>
         .
       </p>
 
-      <div className="mt-4 flex flex-wrap items-baseline gap-x-2 gap-y-1 rounded-md border border-rule bg-panel px-4 py-3 text-sm">
-        <span className="text-muted">In use now:</span>
+      <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-rule bg-panel px-4 py-3 text-sm sm:px-5">
+        <span className="inline-flex items-center gap-2 font-semibold text-muted">
+          <span className="h-2 w-2 rounded-full bg-long" aria-hidden />
+          In use now
+        </span>
         {current ? (
-          <span className="font-medium">{current.name}</span>
+          <span className="font-bold">{current.name}</span>
         ) : (
           <span>
-            <span className="font-medium">Your own settings</span>
+            <span className="font-bold">Your own settings</span>
             <span className="text-muted">, changed in Settings and not one of the setups below</span>
           </span>
         )}
       </div>
 
-      <details className="mt-3 max-w-[75ch] text-sm">
-        <summary className="min-h-10 cursor-pointer py-2 text-body hover:text-text">How to read the test results</summary>
-        <div className="space-y-2 pb-2 text-xs leading-relaxed text-muted">
+      <details className="mt-3 rounded-xl border border-rule bg-panel px-4 text-sm sm:px-5">
+        <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-body hover:text-text">How to read the test results</summary>
+        <div className="max-w-[75ch] space-y-2 pb-4 text-xs leading-relaxed text-muted">
           <p>
             Every setup was run through the app&apos;s own rules on past prices for EUR/USD, GBP/USD, USD/JPY and XAU/USD,
             entering at the close of the signal candle and paying an estimated spread. Slippage and commission are not
@@ -199,7 +203,7 @@ export function SetupsPage() {
         </div>
       </details>
 
-      <div className="mt-4 flex flex-wrap gap-1" role="group" aria-label="Show setups by trading style">
+      <div className={`${ui.pills} mt-5 w-fit`} role="group" aria-label="Show setups by trading style">
         {(["all", ...styles] as const).map((k) => {
           const on = style === k;
           const count = k === "all" ? PRESETS.length : PRESETS.filter((p) => p.style === k).length;
@@ -209,16 +213,16 @@ export function SetupsPage() {
               type="button"
               aria-pressed={on}
               onClick={() => setStyle(k)}
-              className={`min-h-10 rounded border px-3 text-sm ${on ? "border-entry bg-raised text-text" : "border-rule text-muted hover:border-muted hover:text-text"}`}
+              className={`${ui.pill} px-3 sm:px-4 ${on ? ui.pillOn : ui.pillOff}`}
             >
-              {k === "all" ? "All" : STYLE_NAME[k]} <span className="price text-xs text-muted">{count}</span>
+              {k === "all" ? "All" : STYLE_NAME[k]} <span className={`price text-xs ${on ? "text-ink/60" : "text-muted"}`}>{count}</span>
             </button>
           );
         })}
       </div>
       {style !== "all" && <p className="mt-2 text-xs text-muted">{STYLE_NAME[style]}: {STYLE_HELP[style]}.</p>}
 
-      <div className="mt-4 grid gap-3 md:grid-cols-2">
+      <div className="mt-4 grid gap-4 md:grid-cols-2">
         {shown.map((p) => {
           const inUse = presetMatches(p, saved);
           const locked = !!p.comingSoon;
@@ -228,26 +232,26 @@ export function SetupsPage() {
             <article
               key={p.id}
               aria-labelledby={headingId}
-              className={`flex flex-col rounded-md border p-4 ${
-                inUse ? "border-entry bg-raised" : locked ? "border-rule bg-panel/60" : "border-rule bg-panel"
+              className={`flex flex-col rounded-xl border p-4 sm:p-5 ${
+                inUse ? "border-entry/70 bg-panel" : locked ? "border-rule bg-panel/50" : "border-rule bg-panel"
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                <h2 id={headingId} className={`font-medium ${locked && !inUse ? "text-body" : ""}`}>
+                <h2 id={headingId} className={`${ui.cardTitle} ${locked && !inUse ? "text-body" : ""}`}>
                   {p.name}
                 </h2>
                 <div className="flex flex-wrap items-center gap-2">
                   {locked && (
-                    <span className="rounded-sm border border-rule-strong bg-raised px-1.5 py-0.5 text-[11px] font-medium tracking-wide text-muted">
+                    <span className="rounded-full border border-rule-strong bg-raised px-2 py-0.5 text-[11px] font-semibold tracking-wide text-muted">
                       COMING SOON
                     </span>
                   )}
-                  <span className="text-xs text-muted">{STYLE_NAME[p.style]}</span>
+                  <span className="rounded-full bg-raised px-2.5 py-0.5 text-xs font-semibold text-muted">{STYLE_NAME[p.style]}</span>
                 </div>
               </div>
-              <p className="mt-1 text-xs text-muted">{p.summary}</p>
+              <p className="mt-1 text-sm text-muted">{p.summary}</p>
 
-              <dl className="mt-3 grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
+              <dl className="mt-4 grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 rounded-lg bg-raised px-3 py-3 text-xs">
                 <dt className="text-muted">Strategy</dt>
                 <dd>
                   {strategyName(p.strategy)}, {TF_NAME[p.timeframe] ?? p.timeframe}
@@ -267,13 +271,13 @@ export function SetupsPage() {
                 </dd>
               </dl>
 
-              <p className="mt-3 text-xs leading-relaxed text-body">{p.why}</p>
+              <p className="mt-4 text-xs leading-relaxed text-body">{p.why}</p>
               <p className="mt-2 text-xs leading-relaxed text-body">
                 <span className="text-muted">Best for: </span>
                 {p.bestFor}
               </p>
 
-              <p className="mt-3 border-t border-rule pt-2 text-xs leading-relaxed text-muted">
+              <p className="mt-4 border-t border-rule pt-3 text-xs leading-relaxed text-muted">
                 Tested {t.period}: <span className="price text-body">{t.trades}</span> trades,{" "}
                 <span className="price text-body">{Math.round(t.winRate * 100)}%</span> won, average{" "}
                 <span className="price text-body">{signedR(t.avgR)}</span> per trade, biggest drop{" "}
@@ -281,15 +285,18 @@ export function SetupsPage() {
                 {t.halves.every((h) => h > 0) ? "Positive in both halves." : "Not positive in both halves."}
               </p>
 
-              <div className="mt-auto pt-3">
+              <div className="mt-auto pt-4">
                 {inUse ? (
-                  <p className="flex min-h-10 items-center text-sm text-long">In use</p>
+                  <p className="inline-flex min-h-10 items-center gap-2 rounded-full bg-long/10 px-4 text-sm font-bold text-long">
+                    <span className="h-2 w-2 rounded-full bg-long" aria-hidden />
+                    In use
+                  </p>
                 ) : locked ? (
                   <button
                     type="button"
                     disabled
                     aria-label={`${p.name} (coming soon)`}
-                    className="min-h-10 cursor-not-allowed rounded border border-rule-strong bg-raised px-4 text-sm font-medium text-muted opacity-75"
+                    className="min-h-10 cursor-not-allowed rounded-full border border-rule-strong bg-raised px-4 text-sm font-semibold text-muted opacity-75"
                   >
                     Coming soon
                   </button>
@@ -299,7 +306,7 @@ export function SetupsPage() {
                     disabled={busy !== null}
                     onClick={() => use(p)}
                     aria-label={`Use the ${p.name} setup`}
-                    className="min-h-10 rounded bg-entry px-4 text-sm font-medium text-ink hover:bg-entry/90 disabled:cursor-not-allowed disabled:opacity-50"
+                    className={ui.btnPrimary}
                   >
                     {busy === p.id ? "Switching…" : "Use this setup"}
                   </button>
@@ -310,7 +317,7 @@ export function SetupsPage() {
         })}
       </div>
 
-      <div className="sticky bottom-0 mt-6 flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 border-t border-rule bg-ink py-3" aria-live="polite">
+      <div className={`${ui.actionBar} min-h-14`} aria-live="polite">
         {result ? (
           <>
             <p ref={statusRef} tabIndex={-1} className={`text-sm outline-none ${result.kind === "error" ? "text-short" : "text-long"}`}>
@@ -321,7 +328,7 @@ export function SetupsPage() {
                 type="button"
                 disabled={busy !== null}
                 onClick={() => undo(result.undo!)}
-                className="min-h-10 rounded border border-rule-strong px-3 text-sm hover:border-muted disabled:cursor-not-allowed disabled:opacity-50"
+                className={ui.btnSecondary}
               >
                 {busy === "undo" ? "Undoing…" : "Undo"}
               </button>
@@ -345,18 +352,15 @@ function SetupsSkeleton() {
         <Skeleton className="h-3.5 w-full" />
         <Skeleton className="h-3.5 w-2/3" />
       </div>
-      <Skeleton className="mt-4 h-11 w-full" />
-      <div className="mt-4 flex gap-1">
+      <Skeleton className="mt-5 h-12 w-full rounded-xl" />
+      <Skeleton className="mt-3 h-11 w-full rounded-xl" />
+      <Skeleton className="mt-5 h-11 w-72 max-w-full rounded-full" />
+      <div className="mt-4 grid gap-4 md:grid-cols-2">
         {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} className="h-10 w-20" />
-        ))}
-      </div>
-      <div className="mt-4 grid gap-3 md:grid-cols-2">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="rounded-md border border-rule bg-panel p-4">
+          <div key={i} className="rounded-xl border border-rule bg-panel p-4 sm:p-5">
             <Skeleton className="h-4 w-40" />
             <Skeleton className="mt-2 h-3 w-4/5" />
-            <div className="mt-4 grid grid-cols-[4.5rem_1fr] gap-x-3 gap-y-2">
+            <div className="mt-4 grid grid-cols-[4.5rem_1fr] gap-x-3 gap-y-2 rounded-lg border border-rule p-3">
               {[0, 1, 2, 3].map((j) => (
                 <div key={j} className="contents">
                   <Skeleton className="h-3 w-14" />
@@ -366,7 +370,7 @@ function SetupsSkeleton() {
             </div>
             <Skeleton className="mt-4 h-3 w-full" />
             <Skeleton className="mt-1.5 h-3 w-5/6" />
-            <Skeleton className="mt-4 h-10 w-32" />
+            <Skeleton className="mt-4 h-10 w-36 rounded-full" />
           </div>
         ))}
       </div>

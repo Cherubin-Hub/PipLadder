@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { ui } from "@/lib/client/ui";
 
 export function LoginForm() {
   const router = useRouter();
@@ -27,19 +28,19 @@ export function LoginForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="w-full max-w-sm rounded-md border border-rule bg-panel p-5" aria-labelledby="login-title">
-      <h1 id="login-title" className="text-lg font-semibold">Sign in</h1>
-      <p className="mt-1 text-sm text-muted">This Pip Ladder is private. Sign in with the account created in Supabase.</p>
+    <form onSubmit={onSubmit} className={`${ui.card} w-full max-w-sm sm:p-6`} aria-labelledby="login-title">
+      <h1 id="login-title" className="text-2xl font-extrabold tracking-tight">Sign in</h1>
+      <p className="mt-2 text-sm leading-relaxed text-muted">This Pip Ladder is private. Sign in with the account created in Supabase.</p>
       <label className="mt-4 block text-sm">
-        <span className="text-muted">Email</span>
-        <input name="email" type="email" autoComplete="email" required className="mt-1 w-full rounded border border-control bg-ink px-3 py-2 text-text hover:border-muted focus:border-entry" />
+        <span className={ui.fieldLabel}>Email</span>
+        <input name="email" type="email" autoComplete="email" required className={`${ui.field} mt-1.5`} />
       </label>
       <label className="mt-3 block text-sm">
-        <span className="text-muted">Password</span>
-        <input name="password" type="password" autoComplete="current-password" required className="mt-1 w-full rounded border border-control bg-ink px-3 py-2 text-text hover:border-muted focus:border-entry" />
+        <span className={ui.fieldLabel}>Password</span>
+        <input name="password" type="password" autoComplete="current-password" required className={`${ui.field} mt-1.5`} />
       </label>
       {error && <p className="mt-3 text-sm text-short" role="alert">{error}</p>}
-      <button type="submit" disabled={busy} className="mt-4 min-h-10 w-full rounded bg-entry px-3 font-medium text-ink hover:bg-entry/90 disabled:cursor-not-allowed disabled:opacity-50">
+      <button type="submit" disabled={busy} className={`${ui.btnPrimary} mt-5 w-full`}>
         {busy ? "Signing in…" : "Sign in"}
       </button>
     </form>

@@ -83,19 +83,19 @@ export function HistorySkeleton() {
   return (
     <div aria-hidden>
       {/* Phones: signal cards */}
-      <div className="mt-4 flex flex-col gap-2 md:hidden">
+      <div className="mt-4 flex flex-col gap-3 md:hidden">
         {range(3).map((i) => (
-          <div key={i} className="rounded-md border border-rule bg-panel p-3">
+          <div key={i} className="rounded-xl border border-rule bg-panel p-4">
             <div className="flex items-center gap-2">
-              <Skeleton className="h-4 w-12" />
+              <Skeleton className="h-5 w-14 rounded-full" />
               <Skeleton className="h-4 w-20" />
               <Skeleton className="ml-auto h-3 w-24" />
             </div>
-            <div className="mt-3 grid grid-cols-4 gap-2">
+            <div className="mt-3 grid grid-cols-2 gap-2">
               {range(4).map((j) => (
-                <div key={j} className="flex flex-col gap-1.5">
+                <div key={j} className="flex flex-col gap-1.5 rounded-lg border border-rule px-3 py-2">
                   <Skeleton className="h-3 w-8" />
-                  <Skeleton className="h-4 w-14" />
+                  <Skeleton className="h-4 w-16" />
                 </div>
               ))}
             </div>
@@ -108,12 +108,12 @@ export function HistorySkeleton() {
       </div>
 
       {/* Tablet and desktop: table */}
-      <div className="mt-4 hidden overflow-hidden rounded-md border border-rule md:block">
-        <div className="flex gap-6 bg-panel px-3 py-2.5">
+      <div className="mt-4 hidden overflow-hidden rounded-xl border border-rule bg-panel md:block">
+        <div className="flex gap-6 px-4 py-3.5">
           {HISTORY_COLS.map((w, i) => <Skeleton key={i} className={`h-3 ${w} shrink-0`} />)}
         </div>
         {range(6).map((r) => (
-          <div key={r} className="flex gap-6 border-t border-rule px-3 py-3">
+          <div key={r} className="flex gap-6 border-t border-rule px-4 py-3.5">
             {HISTORY_COLS.map((w, i) => <Skeleton key={i} className={`h-3.5 ${w} shrink-0`} />)}
           </div>
         ))}
@@ -124,9 +124,9 @@ export function HistorySkeleton() {
 
 function FieldSkeleton() {
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-2">
       <Skeleton className="h-3.5 w-24" />
-      <Skeleton className="h-9 w-full" />
+      <Skeleton className="h-10 w-full rounded-md" />
     </div>
   );
 }
@@ -135,37 +135,25 @@ export function SettingsSkeleton() {
   return (
     <div aria-busy="true">
       <p role="status" className="sr-only">Loading settings…</p>
-      <div className="mt-2 flex max-w-[70ch] flex-col gap-1.5">
+      <div className="mt-2 flex max-w-[72ch] flex-col gap-1.5">
         <Skeleton className="h-3.5 w-full" />
         <Skeleton className="h-3.5 w-3/5" />
       </div>
 
-      {/* Strategy: three option cards, then parameters */}
-      <div className="mt-6 rounded-md border border-rule bg-panel p-4">
-        <Skeleton className="h-4 w-20" />
-        <Skeleton className="mt-3 h-3 w-72 max-w-full" />
-        <div className="mt-4 grid gap-2 sm:grid-cols-3">
-          {range(3).map((i) => (
-            <div key={i} className="flex flex-col gap-2 rounded-md border border-rule p-3">
-              <Skeleton className="h-4 w-32" />
-              <Skeleton className="h-3 w-full" />
-              <Skeleton className="h-3 w-4/5" />
+      {/* Strategy parameters, risk rules, then sessions as option tiles */}
+      {range(3).map((sec) => (
+        <div key={sec} className="mt-5 rounded-xl border border-rule bg-panel p-4 sm:p-5">
+          <Skeleton className="h-4 w-40" />
+          <Skeleton className="mt-2.5 h-3 w-80 max-w-full" />
+          {sec < 2 ? (
+            <div className="mt-4 grid gap-4 sm:grid-cols-3">
+              {range(sec === 0 ? 3 : 6).map((i) => <FieldSkeleton key={i} />)}
             </div>
-          ))}
-        </div>
-        <div className="mt-4 grid gap-4 sm:grid-cols-3">
-          {range(3).map((i) => <FieldSkeleton key={i} />)}
-        </div>
-      </div>
-
-      {/* Risk rules and sessions */}
-      {range(2).map((s) => (
-        <div key={s} className="mt-6 rounded-md border border-rule bg-panel p-4">
-          <Skeleton className="h-4 w-28" />
-          <Skeleton className="mt-3 h-3 w-80 max-w-full" />
-          <div className="mt-4 grid gap-4 sm:grid-cols-3">
-            {range(s === 0 ? 6 : 3).map((i) => <FieldSkeleton key={i} />)}
-          </div>
+          ) : (
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {range(4).map((i) => <Skeleton key={i} className="h-11 rounded-lg" />)}
+            </div>
+          )}
         </div>
       ))}
     </div>

@@ -8,6 +8,7 @@ import { applyPreset, PRESETS, presetMatches } from "@/lib/engine/presets";
 import type { ParamField } from "@/lib/engine/strategies";
 import type { SessionName, Settings, StrategyId } from "@/lib/engine/schema";
 import { TIMEFRAMES } from "@/lib/engine/types";
+import { ui } from "@/lib/client/ui";
 
 interface Meta {
   strategies: { id: StrategyId; name: string; summary: string; fields: ParamField[] }[];
@@ -298,7 +299,7 @@ const AI_TIP: Record<"aiNotes" | "aiProvider", TipCopy> = {
   },
 };
 
-const input = "w-full rounded border border-control bg-ink px-2 py-1.5 text-sm price hover:border-muted";
+const input = `${ui.field} price`;
 
 export function SettingsForm() {
   const [s, setS] = useState<Settings | null>(null);
@@ -326,10 +327,10 @@ export function SettingsForm() {
 
   if (!s || !meta) {
     return (
-      <div className="mx-auto w-full max-w-4xl px-3 py-6 sm:px-4">
-        <h1 className="text-xl font-semibold tracking-tight">Settings</h1>
+      <div className={`${ui.page} max-w-4xl`}>
+        <h1 className={ui.title}>Settings</h1>
         {loadError ? (
-          <div role="alert" className="mt-4 max-w-md rounded-md border border-short/60 bg-panel p-4">
+          <div role="alert" className={`${ui.alert} mt-4 max-w-md`}>
             <p className="text-sm text-body">Settings could not be loaded. {loadError}</p>
             <button
               type="button"
@@ -337,7 +338,7 @@ export function SettingsForm() {
                 setLoadError(null);
                 setLoadTry((n) => n + 1);
               }}
-              className="mt-3 min-h-10 rounded border border-rule px-3 text-sm hover:border-muted"
+              className={`${ui.btnSecondary} mt-3`}
             >
               Try again
             </button>
@@ -417,25 +418,25 @@ export function SettingsForm() {
   }
 
   return (
-    <form onSubmit={save} className="mx-auto w-full max-w-4xl px-3 py-6 sm:px-4">
-      <h1 className="text-xl font-semibold tracking-tight">Settings</h1>
-      <p className="mt-1 max-w-[70ch] text-sm text-muted">
+    <form onSubmit={save} className={`${ui.page} max-w-4xl`}>
+      <h1 className={ui.title}>Settings</h1>
+      <p className={ui.intro}>
         Fine-tune the active setup and how much risk each signal may carry.{" "}
         {meta.hosted ? "The next hourly scan uses saved changes" : "Saving restarts the engine with the new rules"}; past signals stay in History.
       </p>
-      <p className="mt-2 max-w-[70ch] text-sm text-muted">
+      <p className="mt-2 max-w-[72ch] text-sm leading-relaxed text-muted">
         {savedSetup ? (
           <>
-            Saved setup: <span className="text-text">{savedSetup.name}</span>.{" "}
+            Saved setup: <span className="font-bold text-text">{savedSetup.name}</span>.{" "}
           </>
         ) : (
           <>Saved settings: your own, not one of the recommended setups. </>
         )}
         To switch strategies or setups, open{" "}
-        <Link href="/setups" className="text-text underline underline-offset-2 hover:text-entry">
+        <Link href="/setups" className={ui.link}>
           Setups
         </Link>
-        . Hover or tap <span className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-rule-strong align-text-bottom text-[10px] font-semibold text-body">?</span> next to any option to learn what it does.
+        . Hover or tap <span className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-rule-strong bg-raised align-text-bottom text-[11px] font-semibold text-body">?</span> next to any option to learn what it does.
       </p>
 
       {/* Active strategy parameters (chosen on /setups) */}
@@ -520,15 +521,18 @@ export function SettingsForm() {
 
       {/* Market */}
       <Section title="Market" note="Choose up to 8 instruments and the candle size to scan.">
-        <div className="mb-2 flex items-center gap-1.5 text-sm">
-          <span>Pairs ({s.pairs.length}/8)</span>
+        <div className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-body">
+          <span>Pairs <span className="price font-normal text-muted">({s.pairs.length}/8)</span></span>
           <InfoTip label="Pairs" {...MARKET_TIP.pairs} />
         </div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {meta.pairs.map((p) => {
             const on = s.pairs.includes(p);
             return (
-              <label key={p} className="flex items-center gap-2 text-sm">
+              <label
+                key={p}
+                className={`flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border px-3 text-sm font-semibold has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50 ${on ? "border-entry/60 bg-raised text-text" : "border-transparent bg-raised text-body hover:border-rule-strong"}`}
+              >
                 <input
                   type="checkbox"
                   checked={on}
@@ -565,7 +569,7 @@ export function SettingsForm() {
         <div className="grid gap-4 sm:grid-cols-3">
           {meta.hosted ? (
             <Field label="Source" tip={DATA_TIP.dataSource}>
-              {() => <p className="rounded border border-rule bg-ink px-2 py-1.5 text-sm text-muted">Twelve Data</p>}
+              {() => <p className="flex min-h-10 items-center rounded-md border border-rule bg-raised px-3 text-sm text-muted">Twelve Data</p>}
             </Field>
           ) : (
             <Field label="Source" tip={DATA_TIP.dataSource}>
@@ -629,8 +633,8 @@ export function SettingsForm() {
         )}
       </Section>
 
-      <div className="sticky bottom-0 mt-6 flex flex-wrap items-center gap-3 border-t border-rule bg-ink py-3">
-        <button type="submit" disabled={saving} className="min-h-10 rounded bg-entry px-4 font-medium text-ink hover:bg-entry/90 disabled:cursor-not-allowed disabled:opacity-50">
+      <div className={ui.actionBar}>
+        <button type="submit" disabled={saving} className={ui.btnPrimary}>
           {saving ? "Saving…" : saveLabel}
         </button>
         {targetPreset && (
@@ -639,7 +643,7 @@ export function SettingsForm() {
             disabled={saving || isAtDefault}
             onClick={restoreDefaults}
             aria-label={`Restore default settings for ${targetPreset.name}`}
-            className="min-h-10 rounded border border-rule-strong px-4 text-sm text-body hover:border-muted hover:text-text disabled:cursor-not-allowed disabled:opacity-40"
+            className={ui.btnSecondary}
           >
             Restore defaults
           </button>
@@ -674,10 +678,14 @@ function stableKey(x: unknown): string {
 
 function Section({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
   return (
-    <fieldset className="mt-6 rounded-md border border-rule bg-panel p-4">
-      <legend className="px-1 font-semibold">{title}</legend>
-      {note && <p className="-mt-1 mb-3 max-w-[75ch] text-xs text-muted">{note}</p>}
-      {children}
+    <fieldset className={`${ui.card} mt-5`}>
+      {/* A floated legend sits inside the card instead of on its border. */}
+      <legend className={`${ui.cardTitle} float-left w-full`}>{title}</legend>
+      <div className="clear-both">
+        {note && <p className={`${ui.cardNote} mb-4`}>{note}</p>}
+        {!note && <div className="mb-4" />}
+        {children}
+      </div>
     </fieldset>
   );
 }
@@ -686,9 +694,9 @@ function Section({ title, note, children }: { title: string; note?: string; chil
 function Field({ label, tip, children }: { label: string; tip: TipCopy; children: (id: string) => React.ReactNode }) {
   const id = useId();
   return (
-    <div className="flex flex-col gap-1 text-sm">
+    <div className="flex flex-col gap-1.5 text-sm">
       <div className="flex items-center gap-1.5">
-        <label htmlFor={id} className="leading-snug">
+        <label htmlFor={id} className="font-semibold leading-snug text-body">
           {label}
         </label>
         <InfoTip label={label} {...tip} />
@@ -712,9 +720,9 @@ function CheckOption({
 }) {
   const id = useId();
   return (
-    <div className="flex items-start gap-2 text-sm">
+    <div className="flex items-start gap-2.5 rounded-lg bg-raised px-3 py-2.5 text-sm">
       <input id={id} type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 shrink-0" />
-      <label htmlFor={id} className="cursor-pointer leading-snug">
+      <label htmlFor={id} className="flex-1 cursor-pointer leading-snug text-body">
         {label}
       </label>
       <InfoTip label={label} {...tip} />

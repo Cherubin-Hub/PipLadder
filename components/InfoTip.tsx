@@ -106,7 +106,7 @@ export function InfoTip({ label, text, effect }: InfoTipProps) {
         className={`inline-flex h-5 w-5 cursor-help items-center justify-center rounded-full border text-[11px] font-semibold leading-none ${
           open
             ? "border-entry bg-raised text-entry"
-            : "border-rule-strong bg-ink text-muted hover:border-entry hover:text-entry"
+            : "border-rule-strong bg-panel text-muted hover:border-entry hover:text-entry"
         }`}
       >
         ?
@@ -117,9 +117,9 @@ export function InfoTip({ label, text, effect }: InfoTipProps) {
           id={tipId}
           role="tooltip"
           style={{ top: pos.top, left: pos.left, visibility: pos.ready ? "visible" : "hidden" }}
-          className="fixed z-50 w-72 max-w-[calc(100vw-24px)] rounded-md border border-rule-strong bg-raised p-3 text-left text-xs leading-relaxed text-body shadow-lg"
+          className="fixed z-50 w-72 max-w-[calc(100vw-24px)] rounded-lg border border-rule-strong bg-raised p-3.5 text-left text-xs leading-relaxed text-body shadow-xl"
         >
-          <p className="font-medium text-text">{label}</p>
+          <p className="font-bold text-text">{label}</p>
           <p className="mt-1">{text}</p>
           {effect && <p className="mt-1.5 border-t border-rule pt-1.5 text-muted">{effect}</p>}
         </div>
