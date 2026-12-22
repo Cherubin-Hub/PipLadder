@@ -24,7 +24,7 @@ const ZoneRow = memo(function ZoneRow({ z, price, tf, now, selected, onSelect }:
   const tfName = TF_LABEL[tf] ?? tf;
   return (
     <li
-        className={`relative rounded-md border border-l-[3px] px-3 py-2 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-entry ${buy ? "border-l-long" : "border-l-short"} ${selected ? "border-y-entry/60 border-r-entry/60 bg-raised/50" : "border-y-rule border-r-rule hover:border-y-rule-strong hover:border-r-rule-strong"}`}
+        className={`relative rounded-lg border bg-raised px-3 py-2.5 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-entry ${selected ? "border-entry/60" : "border-transparent hover:border-rule-strong"}`}
     >
         <div className="flex items-center gap-2">
           <span className={`inline-flex items-center gap-1 text-sm font-semibold ${buy ? "text-long" : "text-short"}`}>
@@ -67,7 +67,7 @@ const ZoneRow = memo(function ZoneRow({ z, price, tf, now, selected, onSelect }:
           onClick={() => onSelect(z.pair)}
           aria-pressed={selected}
           aria-label={`Show ${z.pair} on the chart`}
-          className="absolute inset-0 cursor-pointer rounded-md focus-visible:outline-none"
+          className="absolute inset-0 cursor-pointer rounded-lg focus-visible:outline-none"
         />
     </li>
   );
@@ -89,28 +89,28 @@ export function WatchZones({ selectedPair, onSelect }: { selectedPair: string | 
   }, [pairs]);
 
   return (
-    <section aria-label="Watch zones" className="border-rule lg:border-b">
-      <div className="flex items-center gap-2 px-3 pb-2 pt-3">
-        <h2 className="text-sm font-semibold">Watch zones</h2>
+    <section aria-label="Watch zones" className="rounded-xl border border-rule bg-panel p-4 sm:p-5">
+      <div className="flex items-center gap-2">
+        <h2 className="text-sm font-semibold text-muted">Watch zones</h2>
         {strategy === "smc" && <span className="text-xs text-muted">{zones.length} near price</span>}
-        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="ml-auto min-h-10 rounded border border-rule px-3 text-xs text-muted hover:text-text lg:min-h-8">
+        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="ml-auto min-h-10 rounded-full border border-rule px-3 text-xs font-semibold text-muted hover:border-rule-strong hover:text-text lg:min-h-8">
           {open ? "Hide" : "Show"}
         </button>
       </div>
       {open && (
-        <div className="px-3 pb-3">
+        <div className="mt-3">
           {strategy !== "smc" ? (
-            <p className="rounded-md border border-dashed border-rule p-3 text-sm text-muted">
+            <p className="rounded-lg border border-dashed border-rule p-3 text-sm text-muted">
               Watch zones come from the Smart Money strategy. Switch to it in{" "}
               <Link href="/settings" className="text-entry underline underline-offset-2">Settings</Link> to see levels in advance.
             </p>
           ) : zones.length === 0 ? (
-            <p className="rounded-md border border-dashed border-rule p-3 text-sm text-muted">
+            <p className="rounded-lg border border-dashed border-rule p-3 text-sm text-muted">
               No fresh zones near price right now. New ones appear after a break of structure.
             </p>
           ) : (
             <>
-              <ul className="flex flex-col gap-2 lg:max-h-[300px] lg:overflow-y-auto">
+              <ul className="flex flex-col gap-2 lg:max-h-[360px] lg:overflow-y-auto">
                 {zones.map(({ z, price }) => (
                   <ZoneRow key={z.key} z={z} price={price} tf={tf} now={now} selected={z.pair === selectedPair} onSelect={onSelect} />
                 ))}

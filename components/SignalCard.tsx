@@ -6,7 +6,7 @@ import { formatPrice, toPips } from "@/lib/engine/pips";
 import type { Signal } from "@/lib/engine/schema";
 import { STATUS_TEXT, STRATEGY_NAME, sessionText, setupText } from "@/lib/client/labels";
 
-function timeAgo(iso: string, now: number) {
+export function timeAgo(iso: string, now: number) {
   const s = Math.max(0, now - Date.parse(iso) / 1000);
   if (s < 90) return "just now";
   if (s < 5400) return `${Math.round(s / 60)} min ago`;
@@ -14,129 +14,139 @@ function timeAgo(iso: string, now: number) {
   return new Date(iso).toLocaleDateString();
 }
 
-type Row = { key: string; label: string; v: number; tone: "long" | "short" | "entry" | "now" };
+/** What an active signal is doing now, in plain words. */
+const ACTIVE_NOTE: Partial<Record<Signal["status"], string>> = {
+  pending: "Waiting for price to reach the limit",
+  open: "Filled, trade running",
+  tp1: "TP1 hit, stop moved to entry",
+};
+
+const clamp = (v: number) => Math.min(100, Math.max(0, v));
 
 /**
- * The levels as rows sorted by price, highest first, so they stack the same way as on the chart.
- * The live price slots in as its own "Now" row, which shows where the market sits between the levels.
+ * A bar from the stop (left) to TP2 (right), red up to the entry and green after it,
+ * with a marker for the live price. Shown for active signals only.
  */
-function Levels({ s, price }: { s: Signal; price: number | null }) {
-  const rows: Row[] = [
-    { key: "tp2", label: "TP2", v: s.take_profit_2, tone: "long" },
-    { key: "tp1", label: "TP1", v: s.take_profit_1, tone: "long" },
-    { key: "entry", label: s.order === "limit" ? "Limit" : "Entry", v: s.entry, tone: "entry" },
-    { key: "sl", label: "Stop", v: s.stop_loss, tone: "short" },
-  ];
-  if (price !== null && s.active) rows.push({ key: "now", label: "Now", v: price, tone: "now" });
-  rows.sort((a, b) => b.v - a.v);
-  const f = (v: number) => formatPrice(s.pair, v);
-
+function Progress({ s, price }: { s: Signal; price: number }) {
+  const span = s.take_profit_2 - s.stop_loss;
+  const at = (v: number) => clamp(((v - s.stop_loss) / span) * 100);
+  const entry = at(s.entry);
+  const tp1 = at(s.take_profit_1);
+  const now = at(price);
+  const pips = toPips(s.pair, Math.abs(price - s.entry)).toFixed(1);
+  const inFavour = (s.direction === "BUY") === price >= s.entry;
   return (
-    <table
-      className="w-full border-collapse"
-      aria-label={`Levels: take profit 2 ${f(s.take_profit_2)}, take profit 1 ${f(s.take_profit_1)}, entry ${f(s.entry)}, stop loss ${f(s.stop_loss)}`}
-    >
-      <tbody>
-        {rows.map((r) => {
-          const now = r.tone === "now";
-          const entry = r.tone === "entry";
-          return (
-            <tr key={r.key} className={now ? "text-muted" : entry ? "bg-entry/10" : ""}>
-              <th scope="row" className="w-16 py-1 pl-2 text-left text-xs font-normal">
-                <span className="flex items-center gap-2">
-                  <span
-                    aria-hidden="true"
-                    className={`h-3 w-[3px] rounded-sm ${r.tone === "long" ? "bg-long" : r.tone === "short" ? "bg-short" : entry ? "bg-entry" : "bg-transparent"}`}
-                  />
-                  <span className={entry ? "text-entry" : "text-muted"}>{r.label}</span>
-                </span>
-              </th>
-              <td className={`price py-1 ${now ? "text-sm" : "text-base font-medium"} ${entry ? "text-entry" : now ? "" : "text-text"}`}>
-                {f(r.v)}
-              </td>
-              <td className="price py-1 pr-2 text-right text-xs text-muted">
-                {r.key === "entry"
-                  ? ""
-                  : `${toPips(s.pair, Math.abs(r.v - s.entry)).toFixed(1)} pips${now ? ((s.direction === "BUY") === r.v >= s.entry ? " in favour" : " against") : ""}`}
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
+    <div className="mt-4">
+      <div
+        aria-hidden="true"
+        className="relative h-2 rounded-full"
+        style={{
+          background: `linear-gradient(90deg, color-mix(in srgb, var(--color-short) 50%, transparent) 0 ${entry}%, color-mix(in srgb, var(--color-long) 50%, transparent) ${entry}% 100%)`,
+        }}
+      >
+        <span className="absolute -top-0.5 h-3 w-0.5 rounded-full bg-entry" style={{ left: `calc(${entry}% - 1px)` }} />
+        <span className="absolute -top-0.5 h-3 w-0.5 rounded-full bg-long" style={{ left: `calc(${tp1}% - 1px)` }} />
+        <span className="absolute -top-1 h-4 w-4 rounded-full border-[3px] border-panel bg-text" style={{ left: `calc(${now}% - 8px)` }} />
+      </div>
+      <p className="mt-2 flex justify-between gap-2 text-xs text-muted">
+        <span>Stop</span>
+        <span className="text-center">
+          Now <span className="price text-body">{formatPrice(s.pair, price)}</span>, {pips} pips {inFavour ? "in favour" : "against"}
+        </span>
+        <span>TP2</span>
+      </p>
+    </div>
   );
 }
 
 interface Props {
   signal: Signal;
   price: number | null;
-  selected: boolean;
   fresh: boolean;
   now: number;
-  onSelect(id: string): void;
 }
 
-export const SignalCard = memo(function SignalCard({ signal: s, price, selected, fresh, now, onSelect }: Props) {
+/** The selected pair's signal, shown large: entry, stop and targets with pips and R, and the explanation. */
+export const SignalCard = memo(function SignalCard({ signal: s, price, fresh, now }: Props) {
   const buy = s.direction === "BUY";
-  const closed = !s.active;
+  const f = (v: number) => formatPrice(s.pair, v);
+  const risk = Math.abs(s.entry - s.stop_loss);
+  const r = (v: number) => (risk > 0 ? (Math.abs(v - s.entry) / risk).toFixed(1) : "–");
+  const pips = (v: number) => toPips(s.pair, Math.abs(v - s.entry)).toFixed(1);
   const statusTone = s.status === "sl" ? "text-short" : s.status.startsWith("tp") ? "text-long" : "text-text";
+  const levels = [
+    { label: "Stop", tone: "text-short", v: s.stop_loss, sign: "−" },
+    { label: "Target 1", tone: "text-long", v: s.take_profit_1, sign: "+" },
+    { label: "Target 2", tone: "text-long", v: s.take_profit_2, sign: "+" },
+  ];
+
   return (
-    <article
-      className={`relative rounded-md border border-l-[3px] transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-entry ${buy ? "border-l-long" : "border-l-short"} ${selected ? "border-y-entry/60 border-r-entry/60" : "border-y-rule border-r-rule hover:border-y-rule-strong hover:border-r-rule-strong"} ${closed ? "bg-ink" : "bg-panel"}`}
-    >
-      <div className="px-3 pb-2 pt-3">
-        <header className="mb-2 flex items-center gap-2">
-          <span
-            className={`inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-sm font-semibold text-ink ${buy ? "bg-long" : "bg-short"} ${fresh ? "arrive" : ""}`}
-          >
-            <DirectionArrow buy={buy} />
-            {buy ? "Buy" : "Sell"}
-          </span>
-          <span className="text-base font-semibold">{s.pair}</span>
-          <span className="text-xs text-muted">{s.timeframe}</span>
-          <span className="ml-auto text-xs text-muted">{timeAgo(s.created_at, now)}</span>
-        </header>
+    <article className="flex flex-col rounded-xl border border-rule bg-panel p-4 sm:p-5" aria-label={`${s.pair} ${buy ? "buy" : "sell"} signal`}>
+      <p className="text-xs font-semibold text-muted">
+        {s.active ? "Open signal" : "Latest signal"}, {timeAgo(s.created_at, now)}
+      </p>
 
-        <Levels s={s} price={price} />
+      <h2 className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-2xl font-extrabold tracking-tight sm:text-[28px]">
+        <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-bold text-ink ${buy ? "bg-long" : "bg-short"} ${fresh ? "arrive" : ""}`}>
+          <DirectionArrow buy={buy} />
+          {buy ? "Buy" : "Sell"}
+        </span>
+        {s.pair}
+        <span className="text-sm font-semibold text-muted">{s.timeframe}</span>
+      </h2>
+      <p className="mt-1 text-sm text-muted">
+        {STRATEGY_NAME[s.strategy]}, {setupText(s.setup)} setup, {sessionText(s.session)}
+      </p>
 
-        <dl className="mt-2 flex items-baseline gap-4 text-xs">
-          <div className="flex items-baseline gap-1.5">
-            <dt className="text-muted">Reward:risk</dt>
-            <dd className="price text-text">1:{s.rr_ratio}</dd>
-          </div>
-          <div className="flex items-baseline gap-1.5">
-            <dt className="text-muted">Confidence</dt>
-            <dd className="price text-text">{Math.round(s.confidence_score * 100)}%</dd>
-          </div>
-          <div className="ml-auto flex items-baseline gap-1.5">
-            <dt className="sr-only">Status</dt>
-            <dd className={statusTone}>
-              {STATUS_TEXT[s.status]}
-              {s.result_r !== null && !s.active ? <span className="price"> {s.result_r > 0 ? "+" : ""}{s.result_r}R</span> : null}
+      <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-entry/25 bg-entry/[0.08] px-3.5 py-3">
+        <div className="min-w-0">
+          <p className="text-xs font-bold text-entry">{s.order === "limit" ? "Limit entry" : "Entry"}</p>
+          <p className="mt-0.5 text-xs text-muted">{s.active ? ACTIVE_NOTE[s.status] ?? STATUS_TEXT[s.status] : STATUS_TEXT[s.status]}</p>
+        </div>
+        <p className="price text-xl font-medium text-entry sm:text-[22px]">{f(s.entry)}</p>
+      </div>
+
+      <dl className="mt-2 grid grid-cols-1 gap-2 min-[400px]:grid-cols-3">
+        {levels.map((l) => (
+          <div key={l.label} className="flex items-baseline justify-between gap-2 rounded-lg bg-raised px-3 py-2.5 min-[400px]:block">
+            <dt className={`text-xs font-bold ${l.tone}`}>{l.label}</dt>
+            <dd className="price text-base font-medium text-text">{f(l.v)}</dd>
+            <dd className="text-xs text-muted">
+              {l.sign}{pips(l.v)} pips, {r(l.v)}R
             </dd>
           </div>
-        </dl>
-      </div>
+        ))}
+      </dl>
 
-      <div className="border-t border-rule px-3 py-2">
-        <p className={`text-sm leading-relaxed text-body ${selected ? "" : "line-clamp-3"}`}>{s.confidence_reason}</p>
-        <p className="mt-1 text-xs text-muted">
-          {STRATEGY_NAME[s.strategy]}, {setupText(s.setup)} setup{s.order === "limit" ? " (limit order)" : ""}, {sessionText(s.session)}.{" "}
-          {s.reason_source === "template"
-            ? "Rule-based explanation."
-            : `Explanation written by ${s.reason_source === "gemini" ? "Gemini" : "Claude"}; levels computed by rules.`}
-        </p>
-      </div>
+      {s.active && price !== null && <Progress s={s} price={price} />}
 
-      {/* One small, valid button covering the card: a click anywhere selects it, and screen readers
-          hear a short label followed by the card's content as ordinary text. */}
-      <button
-        type="button"
-        onClick={() => onSelect(s.id)}
-        aria-pressed={selected}
-        aria-label={`Show the ${s.pair} ${buy ? "buy" : "sell"} signal on the chart`}
-        className="absolute inset-0 cursor-pointer rounded-md focus-visible:outline-none"
-      />
+      <dl className="mt-4 flex flex-wrap items-baseline gap-x-5 gap-y-1 text-xs">
+        <div className="flex items-baseline gap-1.5">
+          <dt className="text-muted">Reward:risk</dt>
+          <dd className="price text-text">1:{s.rr_ratio}</dd>
+        </div>
+        <div className="flex items-baseline gap-1.5">
+          <dt className="text-muted">Confidence</dt>
+          <dd className="price text-text">{Math.round(s.confidence_score * 100)}%</dd>
+        </div>
+        {!s.active && (
+          <div className="flex items-baseline gap-1.5">
+            <dt className="text-muted">Result</dt>
+            <dd className={statusTone}>
+              {STATUS_TEXT[s.status]}
+              {s.result_r !== null ? <span className="price"> {s.result_r > 0 ? "+" : ""}{s.result_r}R</span> : null}
+            </dd>
+          </div>
+        )}
+      </dl>
+
+      <p className="mt-4 text-sm leading-relaxed text-body">{s.confidence_reason}</p>
+      <p className="mt-2 text-xs text-muted">
+        {s.order === "limit" ? "Limit order. " : ""}
+        {s.reason_source === "template"
+          ? "Rule-based explanation."
+          : `Explanation written by ${s.reason_source === "gemini" ? "Gemini" : "Claude"}; levels computed by rules.`}
+      </p>
     </article>
   );
 });

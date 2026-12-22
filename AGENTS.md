@@ -65,7 +65,7 @@ A new variable must be added to `.env.local.example` (name and comment only, no 
 ```
 app/                pages: / (dashboard), /history, /setups, /settings, /login
 app/api/            settings, signals, snapshot, scan, stream (SSE), cron/scan (scheduled, private)
-components/         one file per UI piece (SignalCard, WatchZones, SettingsForm, SetupsPage, Nav, skeletons)
+components/         one file per UI piece (SignalCard, SignalList, Watchlist, WatchZones, TrackRecord, SettingsForm, SetupsPage, Nav, skeletons)
 lib/engine/         pure, testable logic: indicators, pips, sessions, risk, tracker, strategies/,
                     watchzones, dayplan, presets (the tested setups on /setups), schema (zod)
 lib/market/         Twelve Data feed, demo feed, synthetic market
@@ -133,9 +133,10 @@ Settings flow: `GET /api/settings` returns `{settings, meta}`, `PUT /api/setting
 - Do not show a BUY or SELL with colour alone: keep the text or icon too (`components/DirectionMark.tsx`).
 
 **UI look** (tokens in the `@theme` block of `app/globals.css`; use them, not raw hex values)
-- Dark and quiet: `ink` page background, `panel` and `raised` surfaces, `rule` borders, `text`, `body` and `muted` for text.
-- Colour carries meaning only: `long` (green) for buy, `short` (red) for sell, `entry` (amber) for entry levels.
-- Inter for text, JetBrains Mono for prices and numbers. Small corner radius (`radius-sm` 2px, `radius-md` 4px).
+- "Focus" style: calm zinc dark. `ink` page background, `panel` cards on it, `raised` tiles inside cards, `rule` borders, `text`, `body` and `muted` for text.
+- Colour carries meaning only: `long` (mint) for buy, `short` (rose) for sell, `entry` (amber) for entry levels. `PriceChart.tsx` mirrors these as raw values for the canvas; change both together.
+- Inter for text (700/800 for headings), JetBrains Mono for prices and numbers. Rounded: `radius-sm` 6px and `radius-md` 8px for controls, `rounded-lg` (12px) for tiles and list rows, `rounded-xl` (16px) for cards, `rounded-full` for pills, the nav and toggles.
+- Dashboard layout: status pills, a row of pair chips (`Watchlist`), then the chart card beside the selected pair's signal shown large (`SignalCard`), then cards for the signal list (`SignalList`), watch zones and the track record. Picking a chip, row or zone changes the chart and the large card.
 - While data loads, show a skeleton shaped like the content (`components/Skeleton.tsx`, `components/LoadingSkeletons.tsx`), not a spinner.
 - Shared wording for codes (strategy names, statuses, sessions) lives in `lib/client/labels.ts`. Reuse it so every page says the same thing.
 

@@ -10,48 +10,56 @@ interface Props {
   onSelect(pair: string): void;
 }
 
+/** The watched pairs as a row of chips: price, change since the last close, an open signal and the last bar's result. */
 export function Watchlist({ selected, onSelect }: Props) {
   const pairs = useFx((s) => s.pairs);
   const signals = useFx((s) => s.signals);
 
+  if (pairs.length === 0) {
+    return (
+      <p className="mx-3 mb-4 rounded-xl border border-dashed border-rule p-4 text-sm text-muted sm:mx-5">
+        No pairs to watch. Pick some in{" "}
+        <Link href="/settings" className="text-entry underline underline-offset-2">Settings</Link>.
+      </p>
+    );
+  }
+
   return (
-    <nav aria-label="Watchlist" className="flex flex-col">
-      <h2 className="px-3 pb-2 pt-3 text-sm font-semibold">Watchlist</h2>
-      {pairs.length === 0 && (
-        <p className="px-3 pb-3 text-sm text-muted">
-          No pairs to watch. Pick some in{" "}
-          <Link href="/settings" className="text-entry underline underline-offset-2">Settings</Link>.
-        </p>
-      )}
-      <ul className="flex flex-row overflow-x-auto lg:flex-col">
+    <nav aria-label="Watchlist">
+      <h2 className="sr-only">Watchlist</h2>
+      <ul className="flex gap-2 overflow-x-auto px-3 pb-4 pt-1 sm:px-5">
         {pairs.map((p) => {
-          const open = signals.find((s) => s.pair === p.pair && s.active);
+          const open = signals.filter((s) => s.pair === p.pair && s.active);
+          const first = open[0];
           const delta = p.price !== null && p.prevClose !== null ? p.price - p.prevClose : 0;
           const isSel = p.pair === selected;
           return (
-            <li key={p.pair} className="w-[210px] shrink-0 lg:w-auto">
+            <li key={p.pair} className="w-[180px] shrink-0">
               <button
                 type="button"
                 onClick={() => onSelect(p.pair)}
                 aria-current={isSel ? "true" : undefined}
-                className={`flex w-full flex-col gap-0.5 border-l-2 px-3 py-2 text-left ${isSel ? "border-entry bg-raised" : "border-transparent hover:bg-raised/60"}`}
+                className={`flex h-full w-full flex-col gap-1 rounded-lg border px-3.5 py-2.5 text-left ${isSel ? "border-text bg-raised" : "border-rule bg-panel hover:border-rule-strong"}`}
               >
                 <span className="flex items-center gap-2">
-                  <span className="font-medium">{p.pair}</span>
-                  {open && (
-                    <span className={`inline-flex items-center gap-1 rounded px-1.5 text-xs font-semibold text-ink ${open.direction === "BUY" ? "bg-long" : "bg-short"}`}>
-                      <DirectionArrow buy={open.direction === "BUY"} />
-                      {open.direction === "BUY" ? "Buy" : "Sell"}
+                  <span className="font-bold">{p.pair}</span>
+                  {first && (
+                    <span className={`ml-auto inline-flex items-center gap-1 rounded-full px-2 text-xs font-bold text-ink ${first.direction === "BUY" ? "bg-long" : "bg-short"}`}>
+                      <DirectionArrow buy={first.direction === "BUY"} />
+                      {first.direction === "BUY" ? "Buy" : "Sell"}
                     </span>
                   )}
-                  <span className={`price ml-auto inline-flex items-center gap-1 text-sm ${delta > 0 ? "text-long" : delta < 0 ? "text-short" : ""}`}>
+                </span>
+                <span className="flex items-center gap-2 text-xs">
+                  <span className={`price inline-flex items-center gap-1 text-sm ${delta > 0 ? "text-long" : delta < 0 ? "text-short" : "text-body"}`}>
                     {delta !== 0 && <DirectionArrow buy={delta > 0} />}
                     {p.price !== null ? formatPrice(p.pair, p.price) : "–"}
                     {delta !== 0 && <span className="sr-only">{delta > 0 ? ", up since the last close" : ", down since the last close"}</span>}
                   </span>
+                  {open.length > 0 && <span className="ml-auto text-muted">{open.length} open</span>}
                 </span>
                 <span className="truncate text-xs text-muted" title={p.lastEval?.result}>
-                  {p.lastEval ? `Last bar: ${p.lastEval.result}` : "Waiting for the next bar close"}
+                  {p.lastEval ? p.lastEval.result : "Waiting for the next bar close"}
                 </span>
               </button>
             </li>

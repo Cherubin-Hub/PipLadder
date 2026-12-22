@@ -8,28 +8,32 @@ const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 
 function SignalCardSkeleton() {
   return (
-    <div className="rounded-md border border-rule bg-panel px-3 pb-3 pt-3">
-      <div className="flex items-center gap-2">
-        <Skeleton className="h-6 w-14" />
-        <Skeleton className="h-5 w-20" />
-        <Skeleton className="ml-auto h-3 w-12" />
+    <div className="flex flex-col rounded-xl border border-rule bg-panel p-4 sm:p-5">
+      <Skeleton className="h-3 w-32" />
+      <div className="mt-3 flex items-center gap-3">
+        <Skeleton className="h-7 w-16 rounded-full" />
+        <Skeleton className="h-7 w-28" />
       </div>
-      <div className="mt-3 flex flex-col gap-2.5">
-        {range(4).map((i) => (
-          <div key={i} className="flex items-center gap-3">
-            <Skeleton className="h-3 w-10" />
-            <Skeleton className="h-4 w-20" />
-            <Skeleton className="ml-auto h-3 w-14" />
-          </div>
-        ))}
+      <Skeleton className="mt-2 h-3.5 w-56 max-w-full" />
+      <Skeleton className="mt-4 h-16 w-full rounded-lg" />
+      <div className="mt-2 grid grid-cols-1 gap-2 min-[400px]:grid-cols-3">
+        {range(3).map((i) => <Skeleton key={i} className="h-[72px] rounded-lg" />)}
       </div>
-      <div className="mt-3 flex gap-4">
-        <Skeleton className="h-3 w-20" />
-        <Skeleton className="h-3 w-24" />
-      </div>
-      <div className="mt-3 flex flex-col gap-1.5 border-t border-rule pt-3">
+      <Skeleton className="mt-5 h-2 w-full rounded-full" />
+      <div className="mt-5 flex flex-col gap-2">
         <Skeleton className="h-3 w-full" />
         <Skeleton className="h-3 w-4/5" />
+      </div>
+    </div>
+  );
+}
+
+function CardSkeleton({ rows }: { rows: number }) {
+  return (
+    <div className="rounded-xl border border-rule bg-panel p-4 sm:p-5">
+      <Skeleton className="h-3.5 w-24" />
+      <div className="mt-4 flex flex-col gap-2">
+        {range(rows).map((i) => <Skeleton key={i} className="h-14 rounded-lg" />)}
       </div>
     </div>
   );
@@ -40,59 +44,33 @@ export function DashboardSkeleton() {
     <div className="flex flex-1 flex-col" aria-busy="true">
       <p role="status" className="sr-only">Loading the dashboard…</p>
 
-      {/* Status bar */}
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-rule px-3 py-3 sm:px-4">
-        <Skeleton className="h-2 w-2 rounded-full" />
-        <Skeleton className="-ml-4 h-3 w-48" />
-        <Skeleton className="h-3 w-28" />
-        <Skeleton className="h-3 w-20" />
-        <Skeleton className="h-3 w-24" />
-        <Skeleton className="ml-auto hidden h-8 w-24 sm:block" />
+      {/* Status pills */}
+      <div className="flex gap-2 px-3 pb-3 sm:px-5">
+        <Skeleton className="h-8 w-40 rounded-full" />
+        <Skeleton className="h-8 w-36 rounded-full" />
       </div>
 
-      <div className="grid flex-1 grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)_380px]">
-        {/* Watchlist */}
-        <div className="overflow-hidden border-b border-rule lg:border-b-0 lg:border-r">
-          <Skeleton className="mx-3 mb-3 mt-3.5 h-3.5 w-16" />
-          <div className="flex lg:flex-col">
-            {range(4).map((i) => (
-              <div key={i} className="flex w-[210px] shrink-0 flex-col gap-2 px-3 py-2.5 lg:w-auto">
-                <div className="flex items-center gap-2">
-                  <Skeleton className="h-4 w-16" />
-                  <Skeleton className="ml-auto h-4 w-14" />
-                </div>
-                <Skeleton className="h-3 w-28" />
-              </div>
-            ))}
-          </div>
-        </div>
+      {/* Pair chips */}
+      <div className="flex gap-2 overflow-hidden px-3 pb-4 pt-1 sm:px-5">
+        {range(5).map((i) => <Skeleton key={i} className="h-[76px] w-[180px] shrink-0 rounded-lg" />)}
+      </div>
 
+      <div className="grid grid-cols-1 gap-4 px-3 sm:px-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(340px,1fr)]">
         {/* Chart */}
-        <div className="flex min-h-[340px] flex-col px-3 pb-3 pt-3 sm:min-h-[420px] sm:px-4">
-          <div className="flex items-center gap-3 pb-3">
-            <Skeleton className="h-5 w-20" />
-            <Skeleton className="h-3.5 w-44" />
+        <div className="flex min-h-[340px] flex-col rounded-xl border border-rule bg-panel p-3 sm:min-h-[440px] sm:p-4">
+          <div className="flex items-center gap-3 px-1 pb-3">
+            <Skeleton className="h-6 w-24" />
+            <Skeleton className="h-4 w-20" />
           </div>
-          <div className="flex flex-1 gap-3">
-            <Skeleton className="min-h-[260px] flex-1" />
-            <div className="flex w-14 flex-col justify-between py-2">
-              {range(6).map((i) => <Skeleton key={i} className="h-3 w-full" />)}
-            </div>
-          </div>
-          <div className="flex justify-around pr-16 pt-3">
-            {range(4).map((i) => <Skeleton key={i} className="h-3 w-8" />)}
-          </div>
+          <Skeleton className="min-h-[260px] flex-1 rounded-lg" />
         </div>
+        <SignalCardSkeleton />
+      </div>
 
-        {/* Signals */}
-        <div className="flex flex-col gap-2 border-t border-rule px-3 pb-3 pt-3 lg:border-l lg:border-t-0">
-          <div className="flex items-center gap-2 pb-1">
-            <Skeleton className="h-4 w-16" />
-            <Skeleton className="h-3 w-12" />
-            <Skeleton className="ml-auto h-8 w-32" />
-          </div>
-          {range(2).map((i) => <SignalCardSkeleton key={i} />)}
-        </div>
+      <div className="grid grid-cols-1 gap-4 px-3 pb-5 pt-4 sm:px-5 md:grid-cols-2 lg:grid-cols-3">
+        <CardSkeleton rows={3} />
+        <CardSkeleton rows={2} />
+        <CardSkeleton rows={2} />
       </div>
     </div>
   );

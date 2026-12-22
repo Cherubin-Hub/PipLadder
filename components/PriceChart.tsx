@@ -22,13 +22,15 @@ import type { Signal } from "@/lib/engine/schema";
 import type { ListedZone } from "@/lib/server/engine";
 import type { Candle } from "@/lib/engine/types";
 
+// Mirrors the @theme tokens in app/globals.css (the chart draws on a canvas, so it needs raw values).
 const C = {
-  ink: "#020617",
-  rule: "#334155",
-  text: "#94a3b8",
-  long: "#26a69a",
-  short: "#ef5350",
-  entry: "#f59e0b",
+  panel: "#15151a",
+  grid: "#1c1c22",
+  rule: "#26262e",
+  text: "#8b8b96",
+  long: "#34d399",
+  short: "#fb7185",
+  entry: "#fbbf24",
   fast: "#7dd3fc",
   slow: "#c4b5fd",
 };
@@ -62,11 +64,11 @@ export function PriceChart({ pair, focus, zones }: Props) {
     if (!box.current) return;
     const ch = createChart(box.current, {
       autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: C.ink }, textColor: C.text, fontFamily: "Inter, system-ui", attributionLogo: false },
-      grid: { vertLines: { color: "#0f172a" }, horzLines: { color: "#0f172a" } },
+      layout: { background: { type: ColorType.Solid, color: C.panel }, textColor: C.text, fontFamily: "Inter, system-ui", attributionLogo: false },
+      grid: { vertLines: { visible: false }, horzLines: { color: C.grid } },
       rightPriceScale: { borderColor: C.rule },
       timeScale: { borderColor: C.rule, timeVisible: true, secondsVisible: false, rightOffset: 6 },
-      crosshair: { vertLine: { color: "#475569" }, horzLine: { color: "#475569" } },
+      crosshair: { vertLine: { color: "#3a3a45" }, horzLine: { color: "#3a3a45" } },
       // On touch screens a vertical swipe over the chart scrolls the page; horizontal drags still pan.
       handleScroll: { vertTouchDrag: false },
     });
@@ -189,7 +191,7 @@ export function PriceChart({ pair, focus, zones }: Props) {
     zoneLines.current = [];
     for (const z of zones) {
       if (z.pair !== pair) continue;
-      const color = z.direction === "BUY" ? "rgba(63,182,139,0.75)" : "rgba(229,103,90,0.75)";
+      const color = z.direction === "BUY" ? "rgba(52,211,153,0.75)" : "rgba(251,113,133,0.75)";
       const name = z.direction === "BUY" ? "Buy zone" : "Sell zone";
       for (const [price, title] of [[z.hi, z.direction === "BUY" ? name : ""], [z.lo, z.direction === "BUY" ? "" : name]] as const) {
         zoneLines.current.push(s.createPriceLine({ price, color, title, lineStyle: LineStyle.Dotted, lineWidth: 1, axisLabelVisible: false }));

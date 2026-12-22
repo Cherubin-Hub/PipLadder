@@ -5,7 +5,6 @@ import { fxStore, useFx } from "@/lib/client/store";
 import { STRATEGY_NAME } from "@/lib/client/labels";
 
 export function StatusBar() {
-  const stats = useFx((s) => s.stats);
   const status = useFx((s) => s.status);
   const settings = useFx((s) => s.settings);
   const connected = useFx((s) => s.connected);
@@ -30,26 +29,23 @@ export function StatusBar() {
 
   const dot = !connected ? "bg-short" : status?.level === "error" ? "bg-short" : status?.level === "warn" ? "bg-entry" : "bg-long";
   const clock = status ? new Date(status.clock * 1000).toUTCString().slice(5, 22) + " UTC" : "";
+  const pill = "inline-flex min-h-8 items-center gap-2 rounded-full border border-rule bg-panel px-3 text-xs text-muted";
 
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-rule px-3 py-2 text-sm sm:gap-x-6 sm:px-4">
-      <span className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2 px-3 pb-3 sm:px-5">
+      <span className={pill}>
         <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden />
-        <span className="text-muted">
-          {connected ? (status?.source === "demo" ? "Demo feed" : "Twelve Data") : "Reconnecting"}
+        <span>
+          {connected ? (status?.source === "demo" ? "Demo feed" : "Live, Twelve Data") : "Reconnecting"}
           {mode === "hosted" && status?.lastScan ? `, hourly scan, last ${new Date(status.lastScan * 1000).toISOString().slice(11, 16)} UTC` : ""}
         </span>
-        {status?.source === "demo" && <span className="price text-xs text-muted">{clock}</span>}
+        {status?.source === "demo" && <span className="price">{clock}</span>}
       </span>
       {settings && (
-        <span className="text-muted">
-          <span className="text-text">{STRATEGY_NAME[settings.strategy]}</span> on {settings.timeframe}
+        <span className={pill}>
+          <span className="font-semibold text-text">{STRATEGY_NAME[settings.strategy]}</span> on {settings.timeframe}
         </span>
       )}
-      <Stat label="Win rate" value={stats?.winRate != null ? `${Math.round(stats.winRate * 100)}%` : "–"} />
-      <Stat label="Avg result" value={stats?.avgR != null ? `${stats.avgR > 0 ? "+" : ""}${stats.avgR}R` : "–"} />
-      <Stat label="Closed" value={stats ? String(stats.closed) : "–"} />
-      <Stat label="Open" value={stats ? String(stats.open) : "–"} />
       {mode === "hosted" && (
         <span className="ml-auto flex items-center gap-2">
           {scanNote && <span className="text-xs text-muted" role="status">{scanNote}</span>}
@@ -58,7 +54,7 @@ export function StatusBar() {
             onClick={scanNow}
             disabled={scanning}
             title="Runs the hourly scan now. Uses one Twelve Data credit per pair."
-            className="min-h-10 rounded border border-rule px-3 text-xs text-muted hover:text-text disabled:cursor-not-allowed disabled:opacity-50 lg:min-h-8"
+            className="min-h-10 rounded-full border border-rule bg-panel px-4 text-xs font-semibold text-body hover:border-rule-strong hover:text-text disabled:cursor-not-allowed disabled:opacity-50 lg:min-h-8"
           >
             {scanning ? "Scanning…" : "Scan now"}
           </button>
@@ -70,14 +66,5 @@ export function StatusBar() {
         </span>
       )}
     </div>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <span className="flex items-baseline gap-1.5">
-      <span className="text-xs text-muted">{label}</span>
-      <span className="price">{value}</span>
-    </span>
   );
 }
