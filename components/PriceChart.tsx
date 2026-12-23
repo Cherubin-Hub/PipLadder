@@ -17,9 +17,9 @@ import {
 } from "lightweight-charts";
 import { useEffect, useRef } from "react";
 import { fxStore, useFx } from "@/lib/client/store";
+import { CHART_EMA } from "@/lib/engine/indicators";
 import { formatPrice, instrument } from "@/lib/engine/pips";
 import type { Signal } from "@/lib/engine/schema";
-import type { ListedZone } from "@/lib/server/engine";
 import type { Candle } from "@/lib/engine/types";
 
 // Mirrors the @theme tokens in app/globals.css (the chart draws on a canvas, so it needs raw values).
@@ -40,11 +40,9 @@ const toBar = (c: Candle) => ({ time: c.time as UTCTimestamp, open: c.open, high
 interface Props {
   pair: string;
   focus: Signal | null;
-  /** Watch zones for this pair, drawn as dotted boundary lines. */
-  zones: ListedZone[];
 }
 
-export function PriceChart({ pair, focus, zones }: Props) {
+export function PriceChart({ pair, focus }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
   const candles = useRef<ISeriesApi<"Candlestick"> | null>(null);
@@ -52,10 +50,8 @@ export function PriceChart({ pair, focus, zones }: Props) {
   const slow = useRef<ISeriesApi<"Line"> | null>(null);
   const markers = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const lines = useRef<IPriceLine[]>([]);
-  const zoneLines = useRef<IPriceLine[]>([]);
   const version = useFx((s) => s.version);
   const signals = useFx((s) => s.signals);
-  const emaLabel = useFx((s) => s.settings?.params["ema-rsi"]);
   const tf = useFx((s) => s.settings?.timeframe);
   const lastPrice = useFx((s) => s.pairs.find((p) => p.pair === pair)?.price ?? null);
 
@@ -183,22 +179,6 @@ export function PriceChart({ pair, focus, zones }: Props) {
     ];
   }, [focus, pair, version]);
 
-  // ---- watch zone boundaries
-  useEffect(() => {
-    const s = candles.current;
-    if (!s) return;
-    zoneLines.current.forEach((l) => s.removePriceLine(l));
-    zoneLines.current = [];
-    for (const z of zones) {
-      if (z.pair !== pair) continue;
-      const color = z.direction === "BUY" ? "rgba(52,211,153,0.75)" : "rgba(251,113,133,0.75)";
-      const name = z.direction === "BUY" ? "Buy zone" : "Sell zone";
-      for (const [price, title] of [[z.hi, z.direction === "BUY" ? name : ""], [z.lo, z.direction === "BUY" ? "" : name]] as const) {
-        zoneLines.current.push(s.createPriceLine({ price, color, title, lineStyle: LineStyle.Dotted, lineWidth: 1, axisLabelVisible: false }));
-      }
-    }
-  }, [zones, pair, version]);
-
   // The canvas is invisible to screen readers, so the wrapper carries a text summary of what it shows.
   const f = (v: number) => formatPrice(pair, v);
   const summary = [
@@ -207,7 +187,6 @@ export function PriceChart({ pair, focus, zones }: Props) {
     focus
       ? `${focus.direction === "BUY" ? "buy" : "sell"} signal levels: entry ${f(focus.entry)}, stop ${f(focus.stop_loss)}, TP1 ${f(focus.take_profit_1)}, TP2 ${f(focus.take_profit_2)}`
       : "no signal levels shown",
-    zones.length ? `${zones.length} watch zone${zones.length > 1 ? "s" : ""} marked` : "",
   ]
     .filter(Boolean)
     .join("; ");
@@ -215,12 +194,10 @@ export function PriceChart({ pair, focus, zones }: Props) {
   return (
     <div className="relative h-full min-h-[280px] w-full sm:min-h-[360px]" role="img" aria-label={summary}>
       <div ref={box} className="absolute inset-0" />
-      {emaLabel && (
-        <div className="pointer-events-none absolute left-3 top-2 z-10 flex gap-3 text-xs text-muted">
-          <span><span style={{ color: C.fast }}>━</span> EMA {emaLabel.fast}</span>
-          <span><span style={{ color: C.slow }}>━</span> EMA {emaLabel.slow}</span>
-        </div>
-      )}
+      <div className="pointer-events-none absolute left-3 top-2 z-10 flex gap-3 text-xs text-muted">
+        <span><span style={{ color: C.fast }}>━</span> EMA {CHART_EMA.fast}</span>
+        <span><span style={{ color: C.slow }}>━</span> EMA {CHART_EMA.slow}</span>
+      </div>
     </div>
   );
 }

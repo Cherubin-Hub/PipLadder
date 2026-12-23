@@ -2,7 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { templateReason } from "../ai/explain";
 import type { EvalResult } from "../engine/evaluate";
-import { ema } from "../engine/indicators";
+import { CHART_EMA, ema } from "../engine/indicators";
 import type { FeedKind, Settings, Signal } from "../engine/schema";
 import { TF_SECONDS, type Candle } from "../engine/types";
 
@@ -52,12 +52,11 @@ export function buildSignal(pair: string, bar: Candle, res: Extract<EvalResult, 
   return base;
 }
 
-/** EMA lines drawn on the chart (the EMA + RSI strategy's periods). */
-export function computeOverlays(list: Candle[], settings: Settings, tail?: number): Overlays {
-  const p = settings.params["ema-rsi"];
+/** EMA lines drawn on the chart. */
+export function computeOverlays(list: Candle[], tail?: number): Overlays {
   const closes = list.map((c) => c.close);
   const map = (arr: number[]) => arr.map((v, i) => ({ time: list[i].time, value: v })).filter((x) => Number.isFinite(x.value));
-  const fast = map(ema(closes, p.fast));
-  const slow = map(ema(closes, p.slow));
+  const fast = map(ema(closes, CHART_EMA.fast));
+  const slow = map(ema(closes, CHART_EMA.slow));
   return tail ? { fast: fast.slice(-tail), slow: slow.slice(-tail) } : { fast, slow };
 }

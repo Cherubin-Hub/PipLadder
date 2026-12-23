@@ -142,68 +142,6 @@ const STRATEGY_PARAM_TIP: Partial<Record<StrategyId, Record<string, TipCopy>>> =
       effect: "Lower (e.g. 3): requires an immediate pullback. Higher (e.g. 12): gives price more time to retrace (slightly higher fill rate).",
     },
   },
-  smc: {
-    swingStrength: {
-      text: "Bars required on each side of a candle to confirm a swing high or low used for breaks of structure.",
-      effect: "Lower: detects more frequent, minor structure breaks. Higher: requires major swings.",
-    },
-    bosWindow: {
-      text: "How far back (in closed bars) a break of structure may be and still produce a return-to-zone signal.",
-      effect: "Higher: keeps older order blocks and gaps active longer. Lower: requires fresher breaks.",
-    },
-    obSearch: {
-      text: "How many bars before a break of structure to look back for the last opposite-colored candle (the order block).",
-      effect: "Higher: catches longer impulsive legs. Lower: sticks tightly to the candles just before the break.",
-    },
-    preferFvg: {
-      text: "When both a fair value gap (3-candle imbalance) and an order block are fresh, chooses which zone takes priority.",
-      effect: "On: checks the fair value gap first. Off: checks the order block first.",
-    },
-  },
-  sr: {
-    swingStrength: {
-      text: "Bars required on each side of a candle to confirm a swing high or low used to build support and resistance zones.",
-      effect: "Lower: more zones from smaller swings. Higher: fewer, stronger zones.",
-    },
-    zoneLookback: {
-      text: "How many recent candles are scanned to build support and resistance zones.",
-      effect: "Higher: includes older historical levels. Lower: focuses on recent structure.",
-    },
-    mergeAtr: {
-      text: "Distance (as a fraction of ATR) within which nearby swing prices merge into a single zone.",
-      effect: "Lower: narrower, stricter zones. Higher: wider zones that group more touches together.",
-    },
-    retestWindow: {
-      text: "Maximum bars after a breakout candle that price may return to retest the zone and still trigger a breakout-and-retest signal.",
-      effect: "Higher: accepts later pullbacks. Lower: demands an immediate retest.",
-    },
-    minWickPct: {
-      text: "Minimum rejection wick size as a fraction of the candle's full high-to-low range (e.g. 0.5 = at least half the candle is wick).",
-      effect: "Higher: only sharp pin-bar rejections qualify. Lower: allows milder rejections.",
-    },
-  },
-  "ema-rsi": {
-    fast: {
-      text: "Period of the faster exponential moving average (EMA). A BUY fires when this crosses above the slow EMA.",
-      effect: "Lower: earlier crossovers and more signals, with more whipsaws. Must stay below Slow EMA.",
-    },
-    slow: {
-      text: "Period of the slower exponential moving average (EMA) that defines the baseline trend.",
-      effect: "Higher: slower, smoother signals focused on larger trends. Must stay above Fast EMA.",
-    },
-    rsiPeriod: {
-      text: "Number of bars used to calculate the Relative Strength Index (RSI), which measures recent momentum from 0 to 100.",
-      effect: "Lower: more sensitive momentum readings. Higher: smoother, slower readings.",
-    },
-    rsiMid: {
-      text: "RSI threshold that confirms direction: buys need RSI above this value, sells need RSI below it.",
-      effect: "50 is neutral. Raising it demands stronger bullish momentum (and looser bearish filter); usually best left near 50.",
-    },
-    lookback: {
-      text: "Number of recent candles checked to find the swing low (BUY) or swing high (SELL) that anchors the stop loss.",
-      effect: "Higher: places stops further back (wider risk). Lower: tighter stops closer to entry.",
-    },
-  },
 };
 
 const RISK_FIELDS: {
@@ -420,8 +358,6 @@ export function SettingsForm() {
   const savedSetup = saved ? PRESETS.find((p) => presetMatches(p, saved)) : undefined;
   const targetPreset =
     savedSetup ??
-    PRESETS.find((p) => !p.comingSoon && p.strategy === s.strategy) ??
-    PRESETS.find((p) => p.id === "classic" && p.strategy === s.strategy && p.timeframe === s.timeframe) ??
     PRESETS.find((p) => p.strategy === s.strategy && p.timeframe === s.timeframe) ??
     PRESETS.find((p) => p.strategy === s.strategy);
   const isAtDefault = targetPreset ? presetMatches(targetPreset, s) : true;

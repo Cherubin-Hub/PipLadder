@@ -4,14 +4,13 @@ import { useSyncExternalStore } from "react";
 import type { Signal } from "../engine/schema";
 import { computeStats, type Stats } from "../engine/tracker";
 import type { Candle } from "../engine/types";
-import type { EngineEvent, EngineStatus, ListedZone, Overlays, Snapshot } from "../server/engine";
+import type { EngineEvent, EngineStatus, Overlays, Snapshot } from "../server/engine";
 
 export interface PairView {
   pair: string;
   price: number | null;
   prevClose: number | null;
   lastEval: { time: number; result: string } | null;
-  zones: ListedZone[];
 }
 
 export interface UiState {
@@ -184,9 +183,6 @@ class FxStore {
     on<Extract<EngineEvent, { type: "eval" }>>("eval", (e) =>
       this.set({ pairs: this.state.pairs.map((p) => (p.pair === e.pair ? { ...p, lastEval: { time: e.time, result: e.result } } : p)) }),
     );
-    on<Extract<EngineEvent, { type: "zones" }>>("zones", (e) =>
-      this.set({ pairs: this.state.pairs.map((p) => (p.pair === e.pair ? { ...p, zones: e.zones } : p)) }),
-    );
     on<Extract<EngineEvent, { type: "status" }>>("status", (e) => this.set({ status: e.status }));
     on<Extract<EngineEvent, { type: "reset" }>>("reset", () => {
       // Engine restarted with new settings: reconnect for a fresh snapshot.
@@ -250,7 +246,6 @@ class FxStore {
         price: p.price,
         prevClose: p.candles.at(-1)?.close ?? null,
         lastEval: p.lastEval,
-        zones: p.zones,
       })),
       version: chartsChanged ? this.state.version + 1 : this.state.version,
     });

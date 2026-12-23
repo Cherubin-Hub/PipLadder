@@ -86,7 +86,7 @@ describe("risk layer", () => {
 
 /** Replay a synthetic market bar-by-bar through the real evaluate() path. */
 function replay(strategy: Settings["strategy"], pair: string, bars = 3000) {
-  const tfName = strategy === "liquidity-sweep" ? "4h" : "15min";
+  const tfName = "4h";
   const settings: Settings = { ...DEFAULT_SETTINGS, strategy, timeframe: tfName, sessions: ["asia", "london", "newyork", "overlap"], blockWeekend: false };
   const tf = TF_SECONDS[tfName];
   const m = new SyntheticMarket(pair, 42);
@@ -116,7 +116,7 @@ describe("strategies on replayed data", () => {
   }
 
   it("is deterministic (no repainting): same input → same output", () => {
-    expect(replay("smc", "EUR/USD", 1200)).toEqual(replay("smc", "EUR/USD", 1200));
+    expect(replay("liquidity-sweep", "EUR/USD", 1200)).toEqual(replay("liquidity-sweep", "EUR/USD", 1200));
   });
 });
 

@@ -16,9 +16,7 @@ Pip Ladder is a forex signal reader. It watches currency pairs and gold, and giv
 ## Features
 
 - **Signals** (dashboard and History): the active strategy runs on every closed candle. Each signal is tracked to TP1 (half closes there and the stop for the other half moves to entry), TP2, the stop or expiry. Its result in R counts both halves: with 2R and 3R targets, +1R if the second half returns to entry and +2.5R at TP2 (`TP1_SHARE` in `lib/engine/tracker.ts`). Signals stored before this rule have no `scoring` field; `restateResult` converts them when either storage backend reads them.
-- **Watch zones** (`lib/engine/watchzones.ts`, Smart Money only): fresh order blocks and fair value gaps that price has not come back to yet. Each one shows the level that would fire a signal and where the stop would go. They are levels to watch, not trades. In the 1h backtest, 99% of signals came from a zone listed beforehand (median 3 hours ahead), and about 1 in 5 zones became a signal.
-- **Setups** (`/setups`, `lib/engine/presets.ts`): backtested combinations of strategy, timeframe, sessions and risk. Choosing one saves it to Settings at once, with Undo. It keeps the user's pairs, data source, credits and AI settings. A preset with `comingSoon: true` stays visible on `/setups`, disabled with a `COMING SOON` badge (currently all presets except `intraday-sweep` and `daily-sweep`).
-- **Day plan** (`lib/engine/dayplan.ts`): 1h Smart Money setups posted in advance as limit orders, with a 4h trend filter. Its backtest was weaker than confirmed entries, so the engine does **not** use it. It stays for `backtest:real` only. Do not wire it into the app without a new backtest.
+- **Setups** (`/setups`, `lib/engine/presets.ts`): backtested combinations of strategy, timeframe, sessions and risk. Choosing one saves it to Settings at once, with Undo. It keeps the user's pairs, data source, credits and AI settings. There are two: `intraday-sweep` and `daily-sweep`. Without saved settings the app uses `daily-sweep` (`STARTING_SETTINGS`).
 
 ## Stack
 
@@ -65,14 +63,14 @@ A new variable must be added to `.env.local.example` (name and comment only, no 
 ```
 app/                pages: / (dashboard), /history, /setups, /settings, /login
 app/api/            settings, signals, snapshot, scan, stream (SSE), cron/scan (scheduled, private)
-components/         one file per UI piece (SignalCard, SignalList, Watchlist, WatchZones, TrackRecord, SettingsForm, SetupsPage, Nav, skeletons)
+components/         one file per UI piece (SignalCard, SignalList, Watchlist, TrackRecord, SettingsForm, SetupsPage, Nav, skeletons)
 lib/engine/         pure, testable logic: indicators, pips, sessions, risk, tracker, strategies/,
-                    confirm (15-minute entries), watchzones, dayplan, presets (the tested setups on /setups), schema (zod)
+                    trend (higher-timeframe EMA trend), confirm (15-minute entries), presets (the tested setups on /setups), schema (zod)
 lib/market/         Twelve Data feed, demo feed, synthetic market
 lib/server/         engine loop, hourly scan, storage backends
 lib/ai/explain.ts   Claude/Gemini explanation with timeout and template fallback
 lib/supabase/       Supabase client and config for login
-scripts/            backtests, db migration, one-off scan
+scripts/            backtest, history download, db migration, one-off scan
 tests/              vitest unit tests
 proxy.ts            login gate (this Next.js version uses proxy.ts, not middleware.ts)
 ```
@@ -91,7 +89,7 @@ Settings flow: `GET /api/settings` returns `{settings, meta}`, `PUT /api/setting
 1. Add its id to `STRATEGY_IDS` and its params schema (with defaults) to `lib/engine/schema.ts`. Add the params to `SettingsSchema.params`.
 2. Write it in `lib/engine/strategies/<id>.ts`, implementing `Strategy<P>` from `strategies/index.ts`: `params`, `fields` (these build the Settings form), `warmup` and `evaluate`. Use closed candles only, and return a structure level for the stop. The shared risk layer sets the stop, targets and filters.
 3. Register it in `STRATEGIES` in `strategies/index.ts`, and add its name to `STRATEGY_NAME` in `lib/client/labels.ts`.
-4. Add tests, run it with `npm run backtest:real` on the cached history, and report the results with their weak spots.
+4. Add tests, run it with `npm run backtest:settings` on the cached history, and report the results with their weak spots.
 5. Update the `forex-analyst` skill and this file.
 
 **A setup:** add it to `PRESETS` in `lib/engine/presets.ts`. Give its numbers from `npm run backtest:settings -- --preset=<id>`, and explain in its text why it works and where it is weak.
@@ -105,7 +103,7 @@ Settings flow: `GET /api/settings` returns `{settings, meta}`, `PUT /api/setting
 | `npm run dev` | Start the app at http://localhost:3000 |
 | `npm test` | Unit tests (must pass before any commit) |
 | `npx tsc --noEmit` and `npm run lint` | Type check and lint (must pass before any commit) |
-| `npm run backtest:real` | Backtest on real history cached in `data/history/` |
+| `npm run history` | Download real history into `data/history/` (keeps files already there; `--refresh` replaces them and costs about 160 credits) |
 | `npm run backtest:settings` | Compare your settings, or a setup with `--preset=<id>`, with the defaults |
 | `npm run db:migrate` | Apply `db/migrations/` to Supabase |
 | `npm run scan` | Run one scan now |
@@ -128,7 +126,7 @@ Settings flow: `GET /api/settings` returns `{settings, meta}`, `PUT /api/setting
 **Code**
 - Keep engine code pure and shared: the live engine, the hourly scan and the backtests call the same functions.
 - Add or update tests in `tests/` when you change logic in `lib/engine/`.
-- **Strategies** (`lib/engine/strategies/`): `ema-rsi`, `sr`, `smc`, and `liquidity-sweep` (schema defaults: the 5 original pools, `reclaimBars: 2`, `useTrendFilter: false`, `useStructureBreak: false`, `useFibLimit: true` pending limit with `limitExpiryBars: 6` — unfilled limits cancel at expiry or TP1 without force-closing filled trades via `close_at_valid_until: false`). With `useStructureBreak`, a sweep only counts once a candle closes beyond the nearest swing on the other side (`breakSwing: 2`) within `breakBars: 12`, with a candle body of at least `minDisplacementAtr: 1`, and before price passes the sweep extreme; the 50% limit is then measured from the sweep extreme to the end of the move instead of on the last candle. It stays off by default so saved settings keep their rules. With `useConfirm15m` (30min and 1h charts), a touch of the 50% level does not fill the order: `lib/engine/confirm.ts` waits for a 15-minute candle that trades at the level and closes back in the trade's direction, enters at its close, and measures both targets again. It cancels at the stop, at TP1 or at expiry. 15-minute candles track the trade until the next chart candle opens (`ltf_until`). `useSessions` adds the last finished London and New York session's high and low. Both are off by default. `intraday-sweep` (`1h`, 4h trend filter, session levels, structure break, 15-minute confirmation at 50% for 12 bars, `0.1` ATR buffer, `2/3R`) and `daily-sweep` (`4h`, PDH/PDL only, 50% limit entry for 6 bars, daily trend filter, `1.0` ATR buffer, `1.5/2.5R`) are enabled on `/setups`. `ParamField.visibleWhenAny` hides dependent strategy fields in Settings until their toggle is enabled.
+- **Strategies** (`lib/engine/strategies/`): only `liquidity-sweep` (schema defaults: the 5 original pools, `reclaimBars: 2`, `useTrendFilter: false`, `useStructureBreak: false`, `useFibLimit: true` pending limit with `limitExpiryBars: 6` — unfilled limits cancel at expiry or TP1 without force-closing filled trades via `close_at_valid_until: false`). With `useStructureBreak`, a sweep only counts once a candle closes beyond the nearest swing on the other side (`breakSwing: 2`) within `breakBars: 12`, with a candle body of at least `minDisplacementAtr: 1`, and before price passes the sweep extreme; the 50% limit is then measured from the sweep extreme to the end of the move instead of on the last candle. It stays off by default so saved settings keep their rules. With `useConfirm15m` (30min and 1h charts), a touch of the 50% level does not fill the order: `lib/engine/confirm.ts` waits for a 15-minute candle that trades at the level and closes back in the trade's direction, enters at its close, and measures both targets again. It cancels at the stop, at TP1 or at expiry. 15-minute candles track the trade until the next chart candle opens (`ltf_until`). `useSessions` adds the last finished London and New York session's high and low. Both are off by default. `intraday-sweep` (`1h`, 4h trend filter, session levels, structure break, 15-minute confirmation at 50% for 12 bars, `0.1` ATR buffer, `2/3R`) and `daily-sweep` (`4h`, PDH/PDL only, 50% limit entry for 6 bars, daily trend filter, `1.0` ATR buffer, `1.5/2.5R`) are enabled on `/setups`. `ema-rsi`, `sr` and `smc` were removed because their setups did not make money; their ids stay in `SignalSchema` and `labels.ts` so past signals still show in History, and settings saved with them fall back to `liquidity-sweep`. `ParamField.visibleWhenAny` hides dependent strategy fields in Settings until their toggle is enabled.
 - **Settings UI** (`components/SettingsForm.tsx`, `components/InfoTip.tsx`): removes the strategy radio picker (strategies are chosen on `/setups`, and Settings displays and edits only the active setup's strategy parameters) and the redundant `minRR` field (syncing `risk.minRR = risk.rr1` when `rr1` changes, while keeping `minRR` in the schema for compatibility). Includes a **Restore defaults** button that resets the active setup's fields (`timeframe`, `sessions`, `blockWeekend`, `risk`, and strategy params, keeping pairs/data/credits/AI) back to the matching preset and stays disabled when no setup field differs from that preset. Every option has an accessible hover/focus/tap `?` tooltip (`InfoTip`) explaining what it does and what changing it affects. In hosted mode (`meta.hosted`), it hides the `dataSource` dropdown (forced to `twelvedata` on save), hides `demoBarSeconds`, shows `aiProvider` only when both AI keys are set, and uses hourly-scan wording instead of engine-restart wording.
 - UI changes must work at 320px wide and on desktop, keep a visible keyboard focus, and give icon-only buttons an accessible name.
 - Do not show a BUY or SELL with colour alone: keep the text or icon too (`components/DirectionMark.tsx`).
@@ -137,8 +135,8 @@ Settings flow: `GET /api/settings` returns `{settings, meta}`, `PUT /api/setting
 - "Focus" style: calm zinc dark. `ink` page background, `panel` cards on it, `raised` tiles inside cards, `rule` borders, `text`, `body` and `muted` for text.
 - Colour carries meaning only: `long` (mint) for buy, `short` (rose) for sell, `entry` (amber) for entry levels. `PriceChart.tsx` mirrors these as raw values for the canvas; change both together.
 - Inter for text (700/800 for headings), JetBrains Mono for prices and numbers. Rounded: `radius-sm` 6px and `radius-md` 8px for controls, `rounded-lg` (12px) for tiles and list rows, `rounded-xl` (16px) for cards, `rounded-full` for pills, the nav and toggles.
-- Shared class strings for page titles, cards, tiles, fields, buttons, pill toggles and the floating action bar live in `lib/client/ui.ts`. History, Setups, Settings and Login use them; reuse them on new pages so every page looks the same.
-- Dashboard layout: status pills, a row of pair chips (`Watchlist`), then the chart card beside the selected pair's signal shown large (`SignalCard`), then cards for the signal list (`SignalList`), watch zones and the track record. Picking a chip, row or zone changes the chart and the large card.
+- Shared class strings for page titles, cards, tiles, fields, buttons and the floating action bar live in `lib/client/ui.ts`. History, Setups, Settings and Login use them; reuse them on new pages so every page looks the same.
+- Dashboard layout: status pills, a row of pair chips (`Watchlist`), then the chart card beside the selected pair's signal shown large (`SignalCard`), then cards for the signal list (`SignalList`) and the track record. Picking a chip or row changes the chart and the large card.
 - While data loads, show a skeleton shaped like the content (`components/Skeleton.tsx`, `components/LoadingSkeletons.tsx`), not a spinner.
 - Shared wording for codes (strategy names, statuses, sessions) lives in `lib/client/labels.ts`. Reuse it so every page says the same thing.
 

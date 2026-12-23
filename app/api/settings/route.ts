@@ -32,9 +32,6 @@ export async function PUT(req: Request) {
     return Response.json({ error: "Invalid settings", issues: parsed.error.issues }, { status: 400 });
   }
   const s = parsed.data;
-  if (s.params["ema-rsi"].fast >= s.params["ema-rsi"].slow) {
-    return Response.json({ error: "Fast EMA must be shorter than slow EMA" }, { status: 400 });
-  }
   const ls = s.params["liquidity-sweep"];
   if (ls.useTrendFilter && ls.biasFast >= ls.biasSlow) {
     return Response.json({ error: "Trend fast EMA must be shorter than slow EMA" }, { status: 400 });

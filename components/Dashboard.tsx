@@ -10,7 +10,6 @@ import { TrackRecord } from "./TrackRecord";
 import { DashboardSkeleton } from "./LoadingSkeletons";
 import { StatusBar } from "./StatusBar";
 import { Watchlist } from "./Watchlist";
-import { WatchZones } from "./WatchZones";
 
 // The chart and the signal card sit side by side from Tailwind's lg breakpoint.
 const WIDE = "(min-width: 1024px)";
@@ -30,7 +29,6 @@ export function Dashboard() {
   const snapshotIds = useFx((s) => s.snapshotIds);
 
   const selectedPair = pair && pairs.some((p) => p.pair === pair) ? pair : pairs[0]?.pair ?? null;
-  const zones = useMemo(() => pairs.find((p) => p.pair === selectedPair)?.zones ?? [], [pairs, selectedPair]);
   const prices = useMemo(() => new Map(pairs.map((p) => [p.pair, p.price])), [pairs]);
   const selectedPrice = selectedPair ? prices.get(selectedPair) ?? null : null;
 
@@ -46,7 +44,7 @@ export function Dashboard() {
     null;
 
   const chartRef = useRef<HTMLElement>(null);
-  // Below lg the chart sits above the lists, so bring it into view when a signal or zone is picked.
+  // Below lg the chart sits above the lists, so bring it into view when a signal is picked.
   const showChart = useCallback(() => {
     if (window.matchMedia(WIDE).matches) return;
     const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -116,7 +114,7 @@ export function Dashboard() {
               {focus ? `Levels for the ${focus.active ? "open" : "latest"} ${focus.direction === "BUY" ? "buy" : "sell"} signal` : "No signal levels to show"}
             </span>
           </div>
-          <div className="flex-1 overflow-hidden rounded-lg">{selectedPair && <PriceChart pair={selectedPair} focus={focus} zones={zones} />}</div>
+          <div className="flex-1 overflow-hidden rounded-lg">{selectedPair && <PriceChart pair={selectedPair} focus={focus} />}</div>
         </section>
 
         {focus ? (
@@ -131,7 +129,7 @@ export function Dashboard() {
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-4 px-3 pb-5 pt-4 sm:px-5 md:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 px-3 pb-5 pt-4 sm:px-5 md:grid-cols-2">
         <section aria-labelledby="signals-heading" className="flex flex-col rounded-xl border border-rule bg-panel p-4 sm:p-5">
           <div className="flex items-center gap-2">
             <h2 id="signals-heading" className="text-sm font-semibold text-muted">Signals</h2>
@@ -169,7 +167,6 @@ export function Dashboard() {
             </ul>
           )}
         </section>
-        <WatchZones selectedPair={selectedPair} onSelect={(p) => { setPair(p); setFocusId(null); showChart(); }} />
         <TrackRecord />
       </div>
     </div>

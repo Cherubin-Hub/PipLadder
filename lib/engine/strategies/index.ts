@@ -1,9 +1,6 @@
 import type { z } from "zod";
 import type { Candle, RawSignal, Timeframe } from "../types";
-import { EmaRsiParams, LiquiditySweepParams, SmcParams, SrParams, type StrategyId } from "../schema";
-import { emaRsi } from "./ema-rsi";
-import { supportResistance } from "./sr";
-import { smartMoney } from "./smc";
+import type { StrategyId } from "../schema";
 import { liquiditySweep } from "./liquidity-sweep";
 
 export interface EngineCtx {
@@ -40,10 +37,5 @@ export interface Strategy<P> {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const STRATEGIES: Record<StrategyId, Strategy<any>> = {
-  "ema-rsi": emaRsi,
-  sr: supportResistance,
-  smc: smartMoney,
   "liquidity-sweep": liquiditySweep,
 };
-
-export { EmaRsiParams, SrParams, SmcParams, LiquiditySweepParams };

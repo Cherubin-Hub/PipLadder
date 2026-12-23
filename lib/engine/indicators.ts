@@ -1,5 +1,8 @@
 import type { Candle } from "./types";
 
+/** Periods of the two EMA lines on the chart. */
+export const CHART_EMA = { fast: 20, slow: 50 };
+
 /** EMA seeded with the SMA of the first `period` values. Indexes before that are NaN. */
 export function ema(values: number[], period: number): number[] {
   const out = new Array<number>(values.length).fill(NaN);
@@ -16,31 +19,7 @@ export function ema(values: number[], period: number): number[] {
   return out;
 }
 
-/** Wilder's RSI. Indexes before `period` are NaN. */
-export function rsi(values: number[], period = 14): number[] {
-  const out = new Array<number>(values.length).fill(NaN);
-  if (values.length <= period) return out;
-  let gain = 0;
-  let loss = 0;
-  for (let i = 1; i <= period; i++) {
-    const d = values[i] - values[i - 1];
-    if (d >= 0) gain += d;
-    else loss -= d;
-  }
-  let avgG = gain / period;
-  let avgL = loss / period;
-  const calc = () => (avgL === 0 ? (avgG === 0 ? 50 : 100) : 100 - 100 / (1 + avgG / avgL));
-  out[period] = calc();
-  for (let i = period + 1; i < values.length; i++) {
-    const d = values[i] - values[i - 1];
-    avgG = (avgG * (period - 1) + Math.max(d, 0)) / period;
-    avgL = (avgL * (period - 1) + Math.max(-d, 0)) / period;
-    out[i] = calc();
-  }
-  return out;
-}
-
-export function trueRange(c: Candle[], i: number): number {
+function trueRange(c: Candle[], i: number): number {
   if (i === 0) return c[0].high - c[0].low;
   const pc = c[i - 1].close;
   return Math.max(c[i].high - c[i].low, Math.abs(c[i].high - pc), Math.abs(c[i].low - pc));
@@ -87,5 +66,3 @@ export function swings(c: Candle[], strength = 3): Swing[] {
   }
   return out;
 }
-
-export const last = <T,>(a: T[]): T => a[a.length - 1];

@@ -44,7 +44,6 @@ next-env.d.ts
 # local data
 /data/*.db*
 /data/history/
-/data/backtest-real.json
 
 .vercel
 .env*

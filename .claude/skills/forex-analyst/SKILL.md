@@ -12,11 +12,11 @@ This app gives **analytical, educational** forex signals: Entry, Stop Loss and T
 - Claude **never invents, adjusts or rounds prices**. In `lib/ai/explain.ts`, Claude receives a finished signal plus an indicator snapshot and returns only `confidence_reason` text, in 1–3 sentences.
 - If the LLM call fails or times out (5 seconds or more), use a templated reason. A signal must never wait on the LLM.
 
-## Strategies (the active one is chosen by the user in Settings)
-All strategies implement one interface in `lib/engine/strategies/`:
+## Strategy (setups are chosen on the Setups page)
+Strategies implement one interface in `lib/engine/strategies/`:
 ```ts
 interface Strategy<P> {
-  id: "ema-rsi" | "sr" | "smc" | "liquidity-sweep";
+  id: "liquidity-sweep";
   name: string;
   params: ZodSchema<P>;           // drives the Settings form
   evaluate(candles: Candle[], ctx: EngineCtx, p: P): RawSignal | null;
@@ -24,25 +24,7 @@ interface Strategy<P> {
 ```
 Evaluate on **closed candles only**. The forming candle is never used for entries, which prevents repainting.
 
-### 1. EMA Cross + RSI (`ema-rsi`)
-- **BUY** when EMA(fast) crosses above EMA(slow) on the last closed bar and RSI(14) is above 50. **SELL** is the mirror: cross below and RSI below 50.
-- Defaults: fast 20, slow 50, RSI 14, mid-level 50.
-- Structure for the SL: the lowest low (for a BUY) or highest high (for a SELL) of the last `lookback` bars (default 10).
-
-### 2. Support/Resistance (`sr`)
-- Zones come from swing highs and lows: a fractal with `swingStrength` bars on each side (default 3). Levels within `0.25×ATR` of each other merge into one zone.
-- **Breakout-retest:** a candle closes beyond a zone, then a later candle retests it and closes back on the breakout side.
-- **Rejection:** a wick into the zone with the close back outside it, where the wick is at least 50% of the candle range.
-- Structure for the SL: the far side of the zone.
-
-### 3. Smart Money Concepts (`smc`)
-- **BOS (break of structure):** a close beyond the most recent confirmed swing high (bullish) or swing low (bearish).
-- **Order Block:** the last opposite-colored candle before the impulsive move that caused the BOS. The entry is at the OB's 50% level (mean threshold).
-- **FVG (fair value gap):** a 3-candle gap where `high[i-2] < low[i]` (bullish) or `low[i-2] > high[i]` (bearish). The entry is at the gap midpoint.
-- Only take entries in the BOS direction. An OB or FVG is invalid once price fully closes through it.
-- Structure for the SL: beyond the OB or FVG extreme.
-
-### 4. Liquidity Sweep (`liquidity-sweep`)
+### Liquidity Sweep (`liquidity-sweep`)
 - Tracks untouched, previously completed liquidity pools: previous day high/low (`usePd`, 17:00 New York close), previous week high/low (`usePw`), Asian range high/low (`useAsia`, 00:00 UTC until London open, intraday ≤ 1h only), equal highs/lows (`useEq`, full-cluster ATR tolerance check), and confirmed fractal swings (`useSwing`). Schema defaults turn all 5 pools on with `reclaimBars = 2`, `useTrendFilter = false`, `useFibLimit = true`, and `limitExpiryBars = 6`.
 - Triggers when price pierces a fresh pool by at most `maxBreachAtr × ATR` (default 1.0) and closes back inside within `reclaimBars` (1–3). Each pool fires at most once (must be untouched before the sweep starts). Opposing sweeps on the same bar are skipped.
 - Optional structure break (`useStructureBreak`, off by default, on in the 1h setup): the sweep alone gives no signal. A later candle must close beyond the latest swing on the other side that was confirmed when the sweep closed (`breakSwing` = 2 bars each side), within `breakBars` (12), and the move needs a candle body of at least `minDisplacementAtr × ATR` (1.0). The sweep is dropped if price first trades past its extreme. Each sweep confirms on one bar only, so signals never repeat or repaint.
@@ -85,7 +67,7 @@ Every signal must validate against the Zod schema in `lib/engine/schema.ts`:
   "id": "uuid",
   "pair": "EUR/USD",
   "timeframe": "15min",
-  "strategy": "ema-rsi",
+  "strategy": "liquidity-sweep",
   "direction": "BUY",
   "entry": 1.08452,
   "stop_loss": 1.08210,
@@ -95,7 +77,7 @@ Every signal must validate against the Zod schema in `lib/engine/schema.ts`:
   "atr": 0.00121,
   "session": "london-ny-overlap",
   "confidence_score": 0.68,
-  "confidence_reason": "EMA20 crossed above EMA50 on the closed 15m bar with RSI at 58; SL sits 1.5×ATR below the 10-bar swing low.",
+  "confidence_reason": "Price swept the previous day low and closed back above it with the daily trend up; SL sits beyond the sweep low.",
   "created_at": "2026-12-14T13:15:00Z",
   "status": "open"
 }
@@ -110,7 +92,7 @@ Every signal must validate against the Zod schema in `lib/engine/schema.ts`:
 - [ ] Uses only closed candles, so no repainting
 - [ ] JPY and XAU pip and decimal handling are tested
 - [ ] SL/TP ordering invariants hold for BUY and SELL
-- [ ] Warm-up: no signal until there are at least `max(slow EMA, ATR, RSI) + lookback` bars
+- [ ] Warm-up: no signal until there are at least the strategy's `warmup` bars
 - [ ] Weekend gap and session filter are applied
 - [ ] Spread guard is applied
 - [ ] Cooldown prevents duplicate open signals

@@ -3,6 +3,7 @@ import type { Signal } from "@/lib/engine/schema";
 // One wording for each code, shared by the dashboard, the status bar and History.
 
 export const STRATEGY_NAME: Record<Signal["strategy"], string> = {
+  // Removed strategies: only on past signals in History.
   "ema-rsi": "EMA cross + RSI",
   sr: "Support/resistance",
   smc: "Smart money",

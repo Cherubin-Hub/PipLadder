@@ -1,21 +1,17 @@
 /**
  * Try your own settings on REAL cached Twelve Data history and compare them with the app's
  * defaults, through the same evaluate() + tracker code the live engine uses. Costs no
- * credits: it only reads data/history/ (run `npm run backtest:real` once to download it).
+ * credits: it only reads data/history/ (run `npm run history` once to download it).
  *
  *   npm run backtest:settings -- --buffer=1 --rr1=1.5 --rr2=2.5 --minrr=1.5
- *   npm run backtest:settings -- --strategy=sr --tf=4h --sessions=asia,london,newyork
- *   npm run backtest:settings -- --preset=balanced     # a recommended setup from the Setups page
+ *   npm run backtest:settings -- --preset=daily-sweep  # a setup from the Setups page
  *
  * Options (leave any out to keep the default; with --preset, the preset is the starting point):
- *   --preset=<id>   one of the ids in lib/engine/presets.ts (e.g. balanced, swing, daily-trend)
- *   --strategy=smc|sr|ema-rsi|liquidity-sweep   --tf=15min|1h|4h|1day   --pairs=EUR/USD,XAU/USD
+ *   --preset=<id>   one of the ids in lib/engine/presets.ts (intraday-sweep or daily-sweep)
+ *   --tf=15min|1h|4h|1day   --pairs=EUR/USD,XAU/USD
  *   --sessions=asia,london,newyork,overlap   --weekend=on|off
  *   --atr=14  --buffer=1.5  --rr1=2  --rr2=3  --minrr=2  --spread=10  --expire=48
- *   SMC:  --swing=3  --bos=30  --ob=10  --prefer=fvg|ob
- *   S/R:  --swing=3  --zones=120  --merge=0.25  --retest=20  --wick=0.5
- *   EMA:  --fast=20  --slow=50  --rsi=14  --rsimid=50  --lookback=10
- *   Sweep: --pd=on|off --pw=on|off --asia=on|off --eq=on|off --swings=on|off --reclaim=2 --breach=1 --trend=on|off --biasfast=20 --biasslow=50 --fiblimit=on|off --limitexp=6
+ *   Sweep: --swing=3 --pd=on|off --pw=on|off --asia=on|off --eq=on|off --swings=on|off --reclaim=2 --breach=1 --trend=on|off --biasfast=20 --biasslow=50 --fiblimit=on|off --limitexp=6
  *          --break=on|off --breakbars=12 --breakswing=2 --body=1   (wait for a structure break after the sweep)
  *          --sessionlevels=on|off --confirm=on|off   (confirm: 15-minute rejection before entry; tests only the
  *          months with cached 15min candles, for both rows)
@@ -47,8 +43,8 @@ const args = new Map(
       return [k, v.join("=")] as const;
     }),
 );
-const KNOWN = ["preset", "strategy", "tf", "pairs", "sessions", "weekend", "atr", "buffer", "rr1", "rr2", "minrr", "spread", "expire",
-  "swing", "bos", "ob", "prefer", "zones", "merge", "retest", "wick", "fast", "slow", "rsi", "rsimid", "lookback",
+const KNOWN = ["preset", "tf", "pairs", "sessions", "weekend", "atr", "buffer", "rr1", "rr2", "minrr", "spread", "expire",
+  "swing",
   "pd", "pw", "asia", "eq", "swings", "reclaim", "breach", "trend", "biasfast", "biasslow", "fiblimit", "limitexp", "break", "breakbars", "breakswing", "body", "sessionlevels", "confirm"];
 const unknown = [...args.keys()].filter((k) => !KNOWN.includes(k));
 if (unknown.length) fail(`Unknown option: --${unknown.join(", --")}. See the top of scripts/backtest-settings.ts.`);
@@ -73,7 +69,6 @@ function buildSettings(): Settings {
     if (!p) fail(`Unknown preset "${args.get("preset")}". Use one of: ${PRESETS.map((x) => x.id).join(", ")}.`);
     s = applyPreset(s, p);
   }
-  if (args.has("strategy")) s.strategy = args.get("strategy") as Settings["strategy"];
   if (args.has("tf")) s.timeframe = args.get("tf") as Settings["timeframe"];
   if (args.has("pairs")) s.pairs = list("pairs")!;
   if (args.has("sessions")) s.sessions = list("sessions") as Settings["sessions"];
@@ -88,20 +83,6 @@ function buildSettings(): Settings {
   set(s.risk, "minRR", num("minrr"));
   set(s.risk, "maxSpreadPctOfRisk", num("spread"));
   set(s.risk, "expiryBars", num("expire"));
-  set(s.params.smc, "swingStrength", num("swing"));
-  set(s.params.sr, "swingStrength", num("swing"));
-  set(s.params.smc, "bosWindow", num("bos"));
-  set(s.params.smc, "obSearch", num("ob"));
-  if (args.has("prefer")) s.params.smc.preferFvg = args.get("prefer") !== "ob";
-  set(s.params.sr, "zoneLookback", num("zones"));
-  set(s.params.sr, "mergeAtr", num("merge"));
-  set(s.params.sr, "retestWindow", num("retest"));
-  set(s.params.sr, "minWickPct", num("wick"));
-  set(s.params["ema-rsi"], "fast", num("fast"));
-  set(s.params["ema-rsi"], "slow", num("slow"));
-  set(s.params["ema-rsi"], "rsiPeriod", num("rsi"));
-  set(s.params["ema-rsi"], "rsiMid", num("rsimid"));
-  set(s.params["ema-rsi"], "lookback", num("lookback"));
   const ls = s.params["liquidity-sweep"];
   if (args.has("pd")) ls.usePd = args.get("pd") !== "off";
   if (args.has("pw")) ls.usePw = args.get("pw") !== "off";
@@ -132,7 +113,7 @@ function buildSettings(): Settings {
 // ---------- data ----------
 function history(pair: string, tf: Timeframe): Candle[] {
   const file = path.join(CACHE, `${pair.replace("/", "")}_${tf}.json`);
-  if (!fs.existsSync(file)) fail(`No cached history for ${pair} ${tf}. Run \`npm run backtest:real -- --pairs=${pair} --tfs=${tf}\` once to download it.`);
+  if (!fs.existsSync(file)) fail(`No cached history for ${pair} ${tf}. Run \`npm run history -- --pairs=${pair} --tfs=${tf}\` once to download it.`);
   return JSON.parse(fs.readFileSync(file, "utf8"));
 }
 

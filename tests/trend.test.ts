@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { aggregate, planSetup, trendBias } from "@/lib/engine/dayplan";
-import { DEFAULT_SETTINGS, type Settings, type Signal } from "@/lib/engine/schema";
+import type { Signal } from "@/lib/engine/schema";
 import { nyCloseAfter } from "@/lib/engine/sessions";
 import { computeStats, updateSignal } from "@/lib/engine/tracker";
+import { aggregate, trendBias } from "@/lib/engine/trend";
 import type { Candle } from "@/lib/engine/types";
-import { SyntheticMarket } from "@/lib/market/synthetic";
-import { findWatchZones } from "@/lib/engine/watchzones";
 
 const sec = (iso: string) => Date.parse(iso) / 1000;
 
@@ -47,7 +45,7 @@ describe("trendBias", () => {
 describe("pending limit orders", () => {
   const until = sec("2026-12-15T22:00:00Z");
   const base: Signal = {
-    id: "p", pair: "EUR/USD", timeframe: "1h", strategy: "smc", setup: "ob-limit", direction: "BUY",
+    id: "p", pair: "EUR/USD", timeframe: "1h", strategy: "liquidity-sweep", setup: "pd-sweep", direction: "BUY",
     entry: 1.1, stop_loss: 1.09, take_profit_1: 1.12, take_profit_2: 1.13, rr_ratio: 2, atr: 0.002,
     session: "london", confidence_score: 0.6, confidence_reason: "", reason_source: "template", indicators: {},
     created_at: "2026-12-15T08:00:00.000Z", bar_time: sec("2026-12-15T07:00:00Z"), status: "pending", active: true,
@@ -97,66 +95,5 @@ describe("pending limit orders", () => {
       { ...base, id: "d" },
     ]);
     expect([st.total, st.closed, st.wins, st.cancelled, st.pending, st.avgR]).toEqual([3, 2, 1, 1, 1, 1]);
-  });
-});
-
-describe("planSetup on generated data", () => {
-  const settings: Settings = { ...DEFAULT_SETTINGS, dayplan: { ...DEFAULT_SETTINGS.dayplan } };
-  const candles = new SyntheticMarket("EUR/USD", 11).history(3000, sec("2026-12-11T21:00:00Z"), 3600);
-  const setups: { res: ReturnType<typeof planSetup>; close: number; closeTime: number }[] = [];
-  for (let i = 400; i < candles.length; i++) {
-    const window = candles.slice(i - 400, i + 1);
-    const res = planSetup("EUR/USD", window, settings, candles[i].time + 3600);
-    if (res.kind === "setup") setups.push({ res, close: candles[i].close, closeTime: candles[i].time + 3600 });
-  }
-  it("finds setups", () => {
-    expect(setups.length).toBeGreaterThan(5);
-  });
-  it("only posts genuine pending orders in the trend direction, valid until the next NY close", () => {
-    for (const { res, close, closeTime } of setups) {
-      if (res.kind !== "setup") continue;
-      const { levels: l } = res;
-      const buy = l.direction === "BUY";
-      expect(buy ? l.entry < close : l.entry > close).toBe(true);
-      expect(buy ? l.stop_loss < l.entry && l.entry < l.take_profit_1 : l.stop_loss > l.entry && l.entry > l.take_profit_1).toBe(true);
-      expect(res.bias).toBe(buy ? "up" : "down");
-      expect(res.validUntil).toBe(nyCloseAfter(closeTime));
-      expect(res.validUntil - closeTime).toBeGreaterThan(settings.dayplan.lastEntryHours * 3600);
-    }
-  });
-});
-
-describe("findWatchZones", () => {
-  const settings: Settings = { ...DEFAULT_SETTINGS, strategy: "smc", timeframe: "1h" };
-  const candles = new SyntheticMarket("GBP/USD", 5).history(2500, sec("2026-12-11T21:00:00Z"), 3600);
-  const seen: { zones: ReturnType<typeof findWatchZones>; next: Candle; close: number }[] = [];
-  for (let i = 400; i < candles.length - 1; i++) {
-    const w = candles.slice(i - 400, i + 1);
-    seen.push({ zones: findWatchZones("GBP/USD", w, settings), next: candles[i + 1], close: candles[i].close });
-  }
-  const all = seen.flatMap((s) => s.zones.map((z) => ({ z, close: s.close })));
-
-  it("lists zones", () => {
-    expect(all.length).toBeGreaterThan(20);
-  });
-  it("lists zones near price, with the stop beyond the zone", () => {
-    for (const { z, close } of all) {
-      const buy = z.direction === "BUY";
-      expect(z.lo).toBeLessThan(z.hi);
-      // Usually price is still beyond the midpoint. Right after the break-of-structure candle it
-      // can already sit inside the zone (that candle isn't a touch); it is never far past it.
-      expect(buy ? close >= z.lo - (z.hi - z.lo) * 2 : close <= z.hi + (z.hi - z.lo) * 2).toBe(true);
-      expect(buy ? z.stopIfTriggered < z.lo : z.stopIfTriggered > z.hi).toBe(true);
-      expect(z.closeBeyond).toBe(buy ? z.lo : z.hi);
-      expect(z.distanceAtr).toBeLessThanOrEqual(3);
-    }
-  });
-  it("drops a zone once price reaches its midpoint", () => {
-    for (let k = 0; k < seen.length - 1; k++) {
-      for (const z of seen[k].zones) {
-        const touched = z.direction === "BUY" ? seen[k].next.low <= z.mid : seen[k].next.high >= z.mid;
-        if (touched) expect(seen[k + 1].zones.some((x) => x.key === z.key)).toBe(false);
-      }
-    }
   });
 });

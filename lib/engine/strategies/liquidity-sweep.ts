@@ -1,4 +1,4 @@
-import { aggregate, trendBias, type Bias } from "../dayplan";
+import { aggregate, trendBias, type Bias } from "../trend";
 import { swings, type Swing } from "../indicators";
 import { LiquiditySweepParams } from "../schema";
 import { nyCloseAfter, sessionAt } from "../sessions";

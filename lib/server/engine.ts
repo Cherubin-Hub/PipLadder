@@ -5,7 +5,6 @@ import { evaluate } from "../engine/evaluate";
 import type { Settings, Signal } from "../engine/schema";
 import { computeStats, updateSignal } from "../engine/tracker";
 import { TF_SECONDS, type Candle } from "../engine/types";
-import { findWatchZones, type WatchZone } from "../engine/watchzones";
 import { DemoFeed } from "../market/demo";
 import type { Feed } from "../market/feed";
 import { TwelveDataFeed } from "../market/twelvedata";
@@ -25,12 +24,8 @@ export type EngineEvent =
   | { type: "bar"; pair: string; bar: Candle; overlays: Overlays }
   | { type: "signal"; signal: Signal }
   | { type: "eval"; pair: string; time: number; result: string }
-  | { type: "zones"; pair: string; zones: ListedZone[] }
   | { type: "status"; status: EngineStatus }
   | { type: "reset" };
-
-/** A watch zone plus when it first appeared on the list (unix sec, a candle close time). */
-export type ListedZone = WatchZone & { listedAt: number };
 
 export interface EngineStatus {
   source: "demo" | "twelvedata";
@@ -50,7 +45,6 @@ class Engine {
   private lastPrice = new Map<string, number>();
   private lastEval = new Map<string, { time: number; result: string }>();
   private active: Signal[] = [];
-  private zones = new Map<string, ListedZone[]>();
   private subs = new Set<(e: EngineEvent) => void>();
   private status: Omit<EngineStatus, "ai" | "clock"> = { source: "demo", level: "ok", message: "starting" };
   private starting: Promise<void> | null = null;
@@ -119,7 +113,6 @@ class Engine {
         if (forming) this.forming.set(pair, forming);
         const last = forming ?? closed[closed.length - 1];
         if (last) this.lastPrice.set(pair, last.close);
-        this.updateZones(pair);
       } catch (e) {
         this.candles.set(pair, []);
         this.setStatus("error", `History for ${pair} failed: ${(e as Error).message}`);
@@ -145,7 +138,6 @@ class Engine {
     this.forming.clear();
     this.lastPrice.clear();
     this.lastEval.clear();
-    this.zones.clear();
     resetExplainState();
     this.status = { source: "demo", level: "ok", message: "restarting" };
     this.starting = this.start();
@@ -211,26 +203,6 @@ class Engine {
     const ev = { time: bar.time, result };
     this.lastEval.set(pair, ev);
     this.emit({ type: "eval", pair, ...ev });
-
-    // 3) Refresh the zones to watch for the next candles.
-    this.updateZones(pair);
-    this.emit({ type: "zones", pair, zones: this.zones.get(pair) ?? [] });
-  }
-
-  /** Watch zones belong to the Smart Money strategy; other strategies get none. */
-  private updateZones(pair: string) {
-    const list = this.candles.get(pair) ?? [];
-    const last = list.at(-1);
-    if (this.settings.strategy !== "smc" || !last) {
-      this.zones.set(pair, []);
-      return;
-    }
-    const closeTime = last.time + TF_SECONDS[this.settings.timeframe];
-    const before = new Map((this.zones.get(pair) ?? []).map((z) => [z.key, z.listedAt]));
-    this.zones.set(
-      pair,
-      findWatchZones(pair, list, this.settings).map((z) => ({ ...z, listedAt: before.get(z.key) ?? closeTime })),
-    );
   }
 
   private async createSignal(pair: string, bar: Candle, res: Extract<ReturnType<typeof evaluate>, { kind: "signal" }>) {
@@ -311,7 +283,7 @@ class Engine {
   }
 
   overlays(pair: string, tail?: number): Overlays {
-    return computeOverlays(this.candles.get(pair) ?? [], this.settings, tail);
+    return computeOverlays(this.candles.get(pair) ?? [], tail);
   }
 
   async snapshot() {
@@ -325,7 +297,6 @@ class Engine {
       price: this.lastPrice.get(pair) ?? null,
       overlays: this.overlays(pair),
       lastEval: this.lastEval.get(pair) ?? null,
-      zones: this.zones.get(pair) ?? [],
     }));
     return {
       mode: "live" as "live" | "hosted",

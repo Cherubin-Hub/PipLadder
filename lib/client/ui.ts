@@ -26,12 +26,6 @@ export const ui = {
   btnSecondary:
     "min-h-10 rounded-full border border-rule-strong bg-panel px-4 text-sm font-semibold text-body hover:border-muted hover:text-text disabled:cursor-not-allowed disabled:opacity-40",
 
-  /** Segmented pill toggles: wrap in `pills`, give each button `pill` plus `pillOn` or `pillOff`. */
-  pills: "flex max-w-full gap-1 overflow-x-auto rounded-full border border-rule bg-panel p-1",
-  pill: "min-h-9 shrink-0 whitespace-nowrap rounded-full px-4 text-sm font-semibold",
-  pillOn: "bg-text text-ink",
-  pillOff: "text-muted hover:text-text",
-
   empty: "rounded-xl border border-dashed border-rule p-5 text-sm text-muted",
   alert: "rounded-xl border border-short/60 bg-panel p-4 sm:p-5",
   /** Floating action bar at the bottom of long forms. */

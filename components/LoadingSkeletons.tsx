@@ -67,9 +67,8 @@ export function DashboardSkeleton() {
         <SignalCardSkeleton />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 px-3 pb-5 pt-4 sm:px-5 md:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 px-3 pb-5 pt-4 sm:px-5 md:grid-cols-2">
         <CardSkeleton rows={3} />
-        <CardSkeleton rows={2} />
         <CardSkeleton rows={2} />
       </div>
     </div>

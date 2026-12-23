@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { applyPreset, PRESETS, presetMatches, STYLE_NAME, type Preset, type PresetStyle } from "@/lib/engine/presets";
+import { applyPreset, PRESETS, presetMatches, STYLE_NAME, type Preset } from "@/lib/engine/presets";
 import type { SessionName, Settings, StrategyId } from "@/lib/engine/schema";
 import { Skeleton } from "./Skeleton";
 import { ui } from "@/lib/client/ui";
@@ -12,13 +12,7 @@ interface Meta {
   hosted?: boolean;
 }
 
-const STYLE_HELP: Record<PresetStyle, string> = {
-  intraday: "trades usually last hours",
-  swing: "trades usually last days",
-  position: "trades usually last weeks",
-};
-
-const TF_NAME: Record<string, string> = { "1h": "1-hour candles", "4h": "4-hour candles", "1day": "daily candles" };
+const TF_NAME: Record<string, string> = { "1h": "1-hour candles", "4h": "4-hour candles" };
 
 const signedR = (x: number) => `${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(2)}R`;
 
@@ -72,7 +66,6 @@ export function SetupsPage() {
   /** Id of the setup being saved, or "undo". */
   const [busy, setBusy] = useState<string | null>(null);
   const [result, setResult] = useState<{ kind: "ok" | "error"; text: string; undo?: Settings } | null>(null);
-  const [style, setStyle] = useState<PresetStyle | "all">("all");
   const statusRef = useRef<HTMLParagraphElement>(null);
 
   // The clicked button is replaced ("In use") or removed (Undo) once saved, so move focus to the outcome.
@@ -118,10 +111,6 @@ export function SetupsPage() {
 
   const current = PRESETS.find((p) => presetMatches(p, saved));
   const strategyName = (id: StrategyId) => meta.strategies.find((x) => x.id === id)?.name ?? id;
-  const styles = (Object.keys(STYLE_NAME) as PresetStyle[]).filter((k) => PRESETS.some((p) => p.style === k));
-  const shown = PRESETS.filter((p) => style === "all" || p.style === style).sort(
-    (a, b) => Number(!!a.comingSoon) - Number(!!b.comingSoon) || styles.indexOf(a.style) - styles.indexOf(b.style),
-  );
   const savedNote = (them: boolean) =>
     meta.hosted ? `The next hourly scan uses ${them ? "them" : "it"}.` : `The engine restarted with ${them ? "them" : "it"}.`;
 
@@ -204,29 +193,9 @@ export function SetupsPage() {
         </div>
       </details>
 
-      <div className={`${ui.pills} mt-5 w-fit`} role="group" aria-label="Show setups by trading style">
-        {(["all", ...styles] as const).map((k) => {
-          const on = style === k;
-          const count = k === "all" ? PRESETS.length : PRESETS.filter((p) => p.style === k).length;
-          return (
-            <button
-              key={k}
-              type="button"
-              aria-pressed={on}
-              onClick={() => setStyle(k)}
-              className={`${ui.pill} px-3 sm:px-4 ${on ? ui.pillOn : ui.pillOff}`}
-            >
-              {k === "all" ? "All" : STYLE_NAME[k]} <span className={`price text-xs ${on ? "text-ink/60" : "text-muted"}`}>{count}</span>
-            </button>
-          );
-        })}
-      </div>
-      {style !== "all" && <p className="mt-2 text-xs text-muted">{STYLE_NAME[style]}: {STYLE_HELP[style]}.</p>}
-
       <div className="mt-4 grid gap-4 md:grid-cols-2">
-        {shown.map((p) => {
+        {PRESETS.map((p) => {
           const inUse = presetMatches(p, saved);
-          const locked = !!p.comingSoon;
           const t = p.backtest;
           const headingId = `setup-${p.id}`;
           return (
@@ -234,21 +203,14 @@ export function SetupsPage() {
               key={p.id}
               aria-labelledby={headingId}
               className={`flex flex-col rounded-xl border p-4 sm:p-5 ${
-                inUse ? "border-entry/70 bg-panel" : locked ? "border-rule bg-panel/50" : "border-rule bg-panel"
+                inUse ? "border-entry/70 bg-panel" : "border-rule bg-panel"
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                <h2 id={headingId} className={`${ui.cardTitle} ${locked && !inUse ? "text-body" : ""}`}>
+                <h2 id={headingId} className={ui.cardTitle}>
                   {p.name}
                 </h2>
-                <div className="flex flex-wrap items-center gap-2">
-                  {locked && (
-                    <span className="rounded-full border border-rule-strong bg-raised px-2 py-0.5 text-[11px] font-semibold tracking-wide text-muted">
-                      COMING SOON
-                    </span>
-                  )}
-                  <span className="rounded-full bg-raised px-2.5 py-0.5 text-xs font-semibold text-muted">{STYLE_NAME[p.style]}</span>
-                </div>
+                <span className="rounded-full bg-raised px-2.5 py-0.5 text-xs font-semibold text-muted">{STYLE_NAME[p.style]}</span>
               </div>
               <p className="mt-1 text-sm text-muted">{p.summary}</p>
 
@@ -292,15 +254,6 @@ export function SetupsPage() {
                     <span className="h-2 w-2 rounded-full bg-long" aria-hidden />
                     In use
                   </p>
-                ) : locked ? (
-                  <button
-                    type="button"
-                    disabled
-                    aria-label={`${p.name} (coming soon)`}
-                    className="min-h-10 cursor-not-allowed rounded-full border border-rule-strong bg-raised px-4 text-sm font-semibold text-muted opacity-75"
-                  >
-                    Coming soon
-                  </button>
                 ) : (
                   <button
                     type="button"
@@ -355,9 +308,8 @@ function SetupsSkeleton() {
       </div>
       <Skeleton className="mt-5 h-12 w-full rounded-xl" />
       <Skeleton className="mt-3 h-11 w-full rounded-xl" />
-      <Skeleton className="mt-5 h-11 w-72 max-w-full rounded-full" />
       <div className="mt-4 grid gap-4 md:grid-cols-2">
-        {[0, 1, 2, 3].map((i) => (
+        {[0, 1].map((i) => (
           <div key={i} className="rounded-xl border border-rule bg-panel p-4 sm:p-5">
             <Skeleton className="h-4 w-40" />
             <Skeleton className="mt-2 h-3 w-4/5" />

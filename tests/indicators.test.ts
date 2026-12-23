@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { atr, ema, rsi, swings } from "@/lib/engine/indicators";
+import { atr, ema, swings } from "@/lib/engine/indicators";
 import { formatPrice, instrument, roundPrice, toPips } from "@/lib/engine/pips";
 import { isWeekend, sessionAt } from "@/lib/engine/sessions";
 import type { Candle } from "@/lib/engine/types";
@@ -12,23 +12,6 @@ describe("ema", () => {
     expect(e[2]).toBeCloseTo(2);
     expect(e[3]).toBeCloseTo(3);
     expect(e[9]).toBeCloseTo(9);
-  });
-});
-
-describe("rsi (Wilder)", () => {
-  // Classic Wilder/StockCharts reference series.
-  const closes = [44.34, 44.09, 44.15, 43.61, 44.33, 44.83, 45.1, 45.42, 45.84, 46.08, 45.89, 46.03, 45.61, 46.28, 46.28, 46.0];
-  it("matches the reference values", () => {
-    // Exact Wilder math: avgGain 3.34/14, avgLoss 1.40/14 → 70.464. (StockCharts prints
-    // 70.53 / 66.32 because its table rounds the intermediate averages.)
-    const r = rsi(closes, 14);
-    expect(r[13]).toBeNaN();
-    expect(r[14]).toBeCloseTo(70.464, 2);
-    expect(r[15]).toBeCloseTo(66.25, 1);
-  });
-  it("is 100 on a pure uptrend", () => {
-    const r = rsi(Array.from({ length: 30 }, (_, i) => i), 14);
-    expect(r[29]).toBe(100);
   });
 });
 

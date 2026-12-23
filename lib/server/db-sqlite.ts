@@ -2,7 +2,8 @@ import "server-only";
 import fs from "node:fs";
 import path from "node:path";
 import initSqlJs, { type Database } from "sql.js";
-import { DEFAULT_SETTINGS, SettingsSchema, SignalSchema, type Settings, type Signal } from "../engine/schema";
+import { STARTING_SETTINGS } from "../engine/presets";
+import { SettingsSchema, SignalSchema, type Settings, type Signal } from "../engine/schema";
 import { restateResult } from "../engine/tracker";
 import type { Candle } from "../engine/types";
 import type { SignalQuery, Store } from "./store";
@@ -79,9 +80,9 @@ function scheduleFlush(d: Database) {
 async function getSettings(): Promise<Settings> {
   const d = await db();
   const r = d.exec("SELECT value FROM settings WHERE key = 'app'");
-  if (!r.length) return DEFAULT_SETTINGS;
+  if (!r.length) return STARTING_SETTINGS;
   const parsed = SettingsSchema.safeParse(JSON.parse(String(r[0].values[0][0])));
-  return parsed.success ? parsed.data : DEFAULT_SETTINGS;
+  return parsed.success ? parsed.data : STARTING_SETTINGS;
 }
 
 async function saveSettings(s: Settings) {

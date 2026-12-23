@@ -6,10 +6,8 @@ import type { Settings, Signal } from "../engine/schema";
 import { isWeekend } from "../engine/sessions";
 import { computeStats, updateSignal } from "../engine/tracker";
 import { TF_SECONDS, type Candle } from "../engine/types";
-import { findWatchZones } from "../engine/watchzones";
 import { TwelveDataFeed } from "../market/twelvedata";
 import { store } from "./db";
-import type { ListedZone } from "./engine";
 import { buildSignal, computeOverlays } from "./signals";
 
 /**
@@ -18,7 +16,7 @@ import { buildSignal, computeOverlays } from "./signals";
  * waiting for a 15-minute entry confirmation (1 credit per pair that has one), and cost
  * nothing when there are none. A full scan: for each pair it downloads the latest candles (1 Twelve Data credit),
  * tracks open signals against every candle closed since the last run, evaluates the
- * strategy on each of those candles, refreshes the watch zones and stores everything.
+ * strategy on each of those candles and stores everything.
  * Safe to run twice: a per-pair cursor means each closed candle is processed once, and a
  * lease stops two runs overlapping.
  */
@@ -56,7 +54,6 @@ export interface ScanReport extends ScanStatus {
 }
 
 const cursorKey = (pair: string, tf: string) => `cursor:${pair}:${tf}`;
-const zonesKey = (pair: string) => `zones:${pair}`;
 const pairKey = (pair: string) => `pair:${pair}`;
 
 const FULL_SCAN = "fullscan";
@@ -201,13 +198,6 @@ async function scanOnce(db: Db, now: number): Promise<ScanStatus> {
       }
       await db.setState(cursorKey(pair, tf), closed[closed.length - 1].time);
 
-      // 3) Watch zones, keeping when each zone was first listed.
-      const before = new Map(((await db.getState<ListedZone[]>(zonesKey(pair))) ?? []).map((z) => [z.key, z.listedAt]));
-      const listAt = closed[closed.length - 1].time + tfSec;
-      const zones: ListedZone[] =
-        settings.strategy === "smc" ? findWatchZones(pair, closed, settings).map((z) => ({ ...z, listedAt: before.get(z.key) ?? listAt })) : [];
-      await db.setState(zonesKey(pair), zones);
-
       const last = forming ?? closed[closed.length - 1];
       await db.setState(pairKey(pair), { price: last.close, priceTime: now, forming, lastEval } satisfies PairState);
     } catch (e) {
@@ -215,7 +205,7 @@ async function scanOnce(db: Db, now: number): Promise<ScanStatus> {
     }
   }
 
-  // 4) AI explanations last, so a slow provider never delays storing the numbers.
+  // 3) AI explanations last, so a slow provider never delays storing the numbers.
   if (settings.aiNotes) {
     const aiDeadline = Date.now() + AI_BUDGET_MS;
     for (const { sig, notes } of created) {
@@ -267,9 +257,8 @@ export async function hostedSnapshot() {
         candles,
         forming: st?.forming && candles.length && st.forming.time > candles[candles.length - 1].time ? st.forming : null,
         price: st?.price ?? candles.at(-1)?.close ?? null,
-        overlays: computeOverlays(candles, settings),
+        overlays: computeOverlays(candles),
         lastEval: st?.lastEval ?? null,
-        zones: (await db.getState<ListedZone[]>(zonesKey(pair))) ?? [],
       };
     }),
   );

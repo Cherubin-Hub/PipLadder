@@ -1,6 +1,7 @@
 import "server-only";
 import postgres from "postgres";
-import { DEFAULT_SETTINGS, SettingsSchema, SignalSchema, type Settings, type Signal } from "../engine/schema";
+import { STARTING_SETTINGS } from "../engine/presets";
+import { SettingsSchema, SignalSchema, type Settings, type Signal } from "../engine/schema";
 import { restateResult } from "../engine/tracker";
 import type { Candle } from "../engine/types";
 import type { SignalQuery, Store } from "./store";
@@ -29,9 +30,9 @@ function sql() {
 
 async function getSettings(): Promise<Settings> {
   const rows = await sql()`select value from pip.settings where key = 'app'`;
-  if (!rows.length) return DEFAULT_SETTINGS;
+  if (!rows.length) return STARTING_SETTINGS;
   const parsed = SettingsSchema.safeParse(rows[0].value);
-  return parsed.success ? parsed.data : DEFAULT_SETTINGS;
+  return parsed.success ? parsed.data : STARTING_SETTINGS;
 }
 
 async function saveSettings(s: Settings) {

@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { TIMEFRAMES } from "./types";
 
-export const STRATEGY_IDS = ["ema-rsi", "sr", "smc", "liquidity-sweep"] as const;
+export const STRATEGY_IDS = ["liquidity-sweep"] as const;
 export type StrategyId = (typeof STRATEGY_IDS)[number];
+/** Removed strategies, kept so signals they stored still load in History. */
+const PAST_STRATEGY_IDS = ["ema-rsi", "sr", "smc"] as const;
 
 /**
  * pending = limit order waiting to fill; cancelled = never filled (price ran to TP1 first,
@@ -23,7 +25,7 @@ export const SignalSchema = z.object({
   id: z.string(),
   pair: z.string(),
   timeframe: z.enum(TIMEFRAMES),
-  strategy: z.enum(STRATEGY_IDS),
+  strategy: z.enum([...STRATEGY_IDS, ...PAST_STRATEGY_IDS]),
   setup: z.string(),
   direction: z.enum(["BUY", "SELL"]),
   entry: z.number().finite(),
@@ -60,33 +62,13 @@ export const SignalSchema = z.object({
   /** True for day-trade limits (flatten filled trade at valid_until); false for pullback limits (valid_until only cancels unfilled orders). */
   close_at_valid_until: z.boolean().default(true),
   filled_at: z.string().nullable().default(null),
-  /** Identifies the zone a day-plan setup came from, so one zone is used once. */
+  /** Identifies the setup a limit order came from. */
   setup_key: z.string().nullable().default(null),
 });
 export type Signal = z.infer<typeof SignalSchema>;
 
 // ---------- Strategy params ----------
 
-export const EmaRsiParams = z.object({
-  fast: z.number().int().min(2).max(200).default(20),
-  slow: z.number().int().min(3).max(400).default(50),
-  rsiPeriod: z.number().int().min(2).max(50).default(14),
-  rsiMid: z.number().min(30).max(70).default(50),
-  lookback: z.number().int().min(3).max(50).default(10),
-});
-export const SrParams = z.object({
-  swingStrength: z.number().int().min(2).max(10).default(3),
-  zoneLookback: z.number().int().min(30).max(400).default(120),
-  mergeAtr: z.number().min(0.05).max(1).default(0.25),
-  retestWindow: z.number().int().min(3).max(60).default(20),
-  minWickPct: z.number().min(0.3).max(0.9).default(0.5),
-});
-export const SmcParams = z.object({
-  swingStrength: z.number().int().min(2).max(10).default(3),
-  bosWindow: z.number().int().min(5).max(100).default(30),
-  obSearch: z.number().int().min(3).max(30).default(10),
-  preferFvg: z.boolean().default(true),
-});
 export const LiquiditySweepParams = z.object({
   usePd: z.boolean().default(true),
   usePw: z.boolean().default(true),
@@ -113,9 +95,6 @@ export const LiquiditySweepParams = z.object({
   useConfirm15m: z.boolean().default(false),
 });
 
-export type EmaRsiParams = z.infer<typeof EmaRsiParams>;
-export type SrParams = z.infer<typeof SrParams>;
-export type SmcParams = z.infer<typeof SmcParams>;
 export type LiquiditySweepParams = z.infer<typeof LiquiditySweepParams>;
 
 // ---------- Settings ----------
@@ -131,38 +110,14 @@ export const RiskSettings = z.object({
 });
 export type RiskSettings = z.infer<typeof RiskSettings>;
 
-/**
- * Day plan: 1h Smart Money setups posted in advance as limit orders, with a 4h trend filter.
- * Backtested (scripts/backtest-real.ts) and weaker than confirmed entries, so the engine does
- * not use it; the dashboard shows watch zones instead (lib/engine/watchzones.ts).
- */
-export const DayPlanSettings = z.object({
-  useBias: z.boolean().default(true),
-  biasFast: z.number().int().min(5).max(100).default(20),
-  biasSlow: z.number().int().min(10).max(200).default(50),
-  /** No new setups in the last N hours before the New York close. */
-  lastEntryHours: z.number().min(0).max(12).default(4),
-  /** Skip zones whose entry is further than this many ATRs from the current price. */
-  maxDistanceAtr: z.number().min(0.5).max(10).default(3),
-});
-export type DayPlanSettings = z.infer<typeof DayPlanSettings>;
-export const DAYPLAN_TIMEFRAME = "1h" as const;
-
 export const SettingsSchema = z.object({
-  dayplan: DayPlanSettings.default(DayPlanSettings.parse({})),
-  /** The Classic setup. Over six years of real 1h data it lost slightly after spread. */
-  strategy: z.enum(STRATEGY_IDS).default("smc"),
+  /** Settings saved with a strategy that has been removed fall back to this one. */
+  strategy: z.enum(STRATEGY_IDS).default("liquidity-sweep").catch("liquidity-sweep"),
   params: z
     .object({
-      "ema-rsi": EmaRsiParams.default(EmaRsiParams.parse({})),
-      sr: SrParams.default(SrParams.parse({})),
-      smc: SmcParams.default(SmcParams.parse({})),
       "liquidity-sweep": LiquiditySweepParams.default(LiquiditySweepParams.parse({})),
     })
     .default({
-      "ema-rsi": EmaRsiParams.parse({}),
-      sr: SrParams.parse({}),
-      smc: SmcParams.parse({}),
       "liquidity-sweep": LiquiditySweepParams.parse({}),
     }),
   risk: RiskSettings.default(RiskSettings.parse({})),

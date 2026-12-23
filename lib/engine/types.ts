@@ -35,7 +35,7 @@ export interface RawSignal {
   notes: string[];
   /** Indicator snapshot for display / explanation. */
   indicators: Record<string, number>;
-  /** Strategy-specific setup label, e.g. "ema-cross", "breakout-retest", "ob". */
+  /** Strategy-specific setup label, e.g. "pd-sweep". */
   setup: string;
   /** market (default) = enter at bar close; limit = pending pullback order at `entry`. */
   order?: "market" | "limit";

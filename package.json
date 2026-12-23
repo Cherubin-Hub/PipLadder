@@ -9,8 +9,7 @@
     "lint": "eslint",
     "test": "vitest run",
     "test:watch": "vitest",
-    "backtest": "tsx scripts/backtest.ts",
-    "backtest:real": "tsx scripts/backtest-real.ts",
+    "history": "tsx scripts/download-history.ts",
     "backtest:settings": "tsx scripts/backtest-settings.ts",
     "db:migrate": "tsx scripts/db-migrate.ts",
     "scan": "tsx --conditions=react-server scripts/scan.ts"
