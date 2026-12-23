@@ -186,8 +186,9 @@ export function SetupsPage() {
         <div className="max-w-[75ch] space-y-2 pb-4 text-xs leading-relaxed text-muted">
           <p>
             Every setup was run through the app&apos;s own rules on past prices for EUR/USD, GBP/USD, USD/JPY and XAU/USD,
-            entering at the close of the signal candle and paying an estimated spread. Slippage and commission are not
-            included.
+            entering at the close of the signal candle, or at the limit price for setups that wait for a pullback, and paying
+            an estimated spread. Half of each trade closes at TP1, then the stop for the other half moves to entry. Slippage and
+            commission are not included.
           </p>
           <p>
             <span className="text-body">R</span> is the amount risked on one trade. An average of +0.20R means that, on average, each trade

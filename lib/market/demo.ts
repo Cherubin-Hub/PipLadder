@@ -1,3 +1,4 @@
+import { CONFIRM_SECONDS } from "../engine/confirm";
 import { TF_SECONDS, type Candle, type Timeframe } from "../engine/types";
 import type { Feed, FeedHandlers } from "./feed";
 import { SyntheticMarket } from "./synthetic";
@@ -30,6 +31,8 @@ export class DemoFeed implements Feed {
   private virtualStart: number;
   private realStart = Date.now();
   private tfSec = 900;
+  /** 15-minute bars built from the same ticks, so they always agree with the chart candles. */
+  private quarters = new Map<string, Candle[]>();
 
   constructor(private barSeconds: number, notBefore = 0) {
     this.virtualStart = demoStart(notBefore);
@@ -55,6 +58,27 @@ export class DemoFeed implements Feed {
     return { closed, forming: null };
   }
 
+  /** Every 15-minute bar except the newest, which is still forming. */
+  async confirmBars(pair: string, since: number): Promise<Candle[]> {
+    return (this.quarters.get(pair) ?? []).slice(0, -1).filter((c) => c.time >= since);
+  }
+
+  private addQuarter(pair: string, price: number, time: number) {
+    const list = this.quarters.get(pair) ?? [];
+    this.quarters.set(pair, list);
+    const start = Math.floor(time / CONFIRM_SECONDS) * CONFIRM_SECONDS;
+    const last = list.at(-1);
+    if (last?.time === start) {
+      last.high = Math.max(last.high, price);
+      last.low = Math.min(last.low, price);
+      last.close = price;
+      return;
+    }
+    const open = last?.close ?? price;
+    list.push({ time: start, open, high: Math.max(open, price), low: Math.min(open, price), close: price });
+    if (list.length > 1000) list.shift();
+  }
+
   start(pairs: string[], tf: Timeframe, h: FeedHandlers) {
     this.tfSec = TF_SECONDS[tf];
     this.realStart = Date.now();
@@ -76,7 +100,9 @@ export class DemoFeed implements Feed {
         f.close = p;
         forming.set(pair, f);
         // Stamp ticks strictly inside their own bar (never at the next bar's open time).
-        h.tick(pair, p, barTime + Math.floor(((tickInBar - 1) / ticksPerBar) * this.tfSec));
+        const time = barTime + Math.floor(((tickInBar - 1) / ticksPerBar) * this.tfSec);
+        this.addQuarter(pair, p, time);
+        h.tick(pair, p, time);
       }
       if (tickInBar >= ticksPerBar) {
         for (const pair of pairs) {

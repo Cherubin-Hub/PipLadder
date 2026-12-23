@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import initSqlJs, { type Database } from "sql.js";
 import { DEFAULT_SETTINGS, SettingsSchema, SignalSchema, type Settings, type Signal } from "../engine/schema";
+import { restateResult } from "../engine/tracker";
 import type { Candle } from "../engine/types";
 import type { SignalQuery, Store } from "./store";
 
@@ -125,7 +126,7 @@ async function listSignals(q: SignalQuery = {}): Promise<Signal[]> {
     const raw = JSON.parse(String(stmt.get()[0]));
     // Fill defaults (such as feed) without letting one odd row break the whole list.
     const parsed = SignalSchema.safeParse(raw);
-    out.push(parsed.success ? parsed.data : { feed: "demo", ...raw });
+    out.push(restateResult(parsed.success ? parsed.data : { feed: "demo", ...raw }));
   }
   stmt.free();
   return out;

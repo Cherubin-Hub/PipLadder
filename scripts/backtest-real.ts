@@ -28,7 +28,7 @@ const refresh = process.argv.includes("--refresh");
 const PAIRS = (arg("pairs") ?? "EUR/USD,GBP/USD,USD/JPY,XAU/USD").split(",");
 const TFS = (arg("tfs") ?? "15min,1h,4h,1day").split(",") as Timeframe[];
 /** 5000-bar pages to fetch per timeframe (1 credit each). */
-const PAGES: Partial<Record<Timeframe, number>> = { "15min": 3, "1h": 2, "4h": 1, "1day": 1 };
+const PAGES: Partial<Record<Timeframe, number>> = { "15min": 30, "1h": 8, "4h": 2, "1day": 1 };
 
 const ROOT = process.cwd();
 const CACHE = path.join(ROOT, "data", "history");

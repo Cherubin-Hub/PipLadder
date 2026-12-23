@@ -7,7 +7,7 @@
   },
   "schedules": {
     "hourly-scan": {
-      "schedule": "2 * * * *",
+      "schedule": "2,17,32,47 * * * *",
       "timezone": "UTC",
       "function": "api/cron/scan"
     }

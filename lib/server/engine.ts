@@ -1,5 +1,6 @@
 import "server-only";
 import { explain, explainStatus, resetExplainState } from "../ai/explain";
+import { CONFIRM_SECONDS, confirmFrom, coveredByConfirm, needsConfirmBars, replayConfirm } from "../engine/confirm";
 import { evaluate } from "../engine/evaluate";
 import type { Settings, Signal } from "../engine/schema";
 import { computeStats, updateSignal } from "../engine/tracker";
@@ -15,6 +16,9 @@ export type { Overlays } from "./signals";
 
 const MAX_BARS = 600;
 const HISTORY_BARS = 500;
+/** Ask for a 15-minute candle this long after it closes, and once more if the provider was late. */
+const CONFIRM_DELAY = 5;
+const CONFIRM_RETRY = 30;
 
 export type EngineEvent =
   | { type: "tick"; pair: string; price: number; time: number; forming: Candle }
@@ -50,6 +54,9 @@ class Engine {
   private subs = new Set<(e: EngineEvent) => void>();
   private status: Omit<EngineStatus, "ai" | "clock"> = { source: "demo", level: "ok", message: "starting" };
   private starting: Promise<void> | null = null;
+  private confirmTimer: ReturnType<typeof setInterval> | null = null;
+  /** Per pair: the last 15-minute close asked for, and how often. */
+  private confirmTries = new Map<string, { close: number; tries: number }>();
 
   ensureStarted() {
     this.starting ??= this.start();
@@ -119,6 +126,9 @@ class Engine {
       }
     }
 
+    this.confirmTries.clear();
+    this.confirmTimer = setInterval(() => this.checkConfirmations(), 1000);
+
     this.feed.start(s.pairs, s.timeframe, {
       tick: (pair, price, time) => this.onTick(pair, price, time),
       barClosed: (pair, bar) => void this.onBar(pair, bar),
@@ -129,6 +139,7 @@ class Engine {
   async restart(next: Settings) {
     await this.ensureStarted();
     this.feed?.stop();
+    if (this.confirmTimer) clearInterval(this.confirmTimer);
     await saveSettings(next);
     this.candles.clear();
     this.forming.clear();
@@ -241,6 +252,43 @@ class Engine {
     }
   }
 
+  /**
+   * After each 15-minute close, fetch 15-minute candles for pairs with a signal that needs them
+   * (1 Twelve Data credit per pair). A failed or late fetch is caught up at the next close.
+   */
+  private checkConfirmations() {
+    const feed = this.feed;
+    if (!feed) return;
+    const live = feed.kind === "twelvedata";
+    const now = feed.now();
+    const close = Math.floor((now - (live ? CONFIRM_DELAY : 0)) / CONFIRM_SECONDS) * CONFIRM_SECONDS;
+    const waiting = this.active.filter((a) => needsConfirmBars(a) && confirmFrom(a) < close);
+    for (const pair of new Set(waiting.map((a) => a.pair))) {
+      const last = this.confirmTries.get(pair);
+      const tries = last?.close === close ? last.tries : 0;
+      if (live && (tries >= 2 || (tries === 1 && now < close + CONFIRM_RETRY))) continue;
+      this.confirmTries.set(pair, { close, tries: tries + 1 });
+      void this.confirmPair(feed, pair);
+    }
+  }
+
+  private async confirmPair(feed: Feed, pair: string) {
+    const since = Math.min(...this.active.filter((a) => a.pair === pair && needsConfirmBars(a)).map(confirmFrom));
+    try {
+      const bars = await feed.confirmBars(pair, since);
+      if (this.feed !== feed) return; // restarted meanwhile
+      for (const sig of this.active.filter((a) => a.pair === pair)) {
+        const next = replayConfirm(sig, bars, this.settings.risk.expiryBars);
+        if (next === sig) continue;
+        this.replaceActive(next);
+        void upsertSignal(next);
+        this.emit({ type: "signal", signal: next });
+      }
+    } catch (e) {
+      this.setStatus("error", `15-minute candles for ${pair} failed: ${(e as Error).message}`);
+    }
+  }
+
   private replaceActive(s: Signal) {
     const i = this.active.findIndex((a) => a.id === s.id);
     if (i === -1) return;
@@ -252,6 +300,8 @@ class Engine {
     for (const sig of this.active.filter((a) => a.pair === pair)) {
       // Never evaluate a signal against its own trigger bar.
       if (r.isBarClose && r.time <= sig.bar_time + TF_SECONDS[sig.timeframe]) continue;
+      // Waiting for, or just past, a 15-minute confirmation: 15-minute candles track it.
+      if (r.isBarClose && coveredByConfirm(sig, r.start ?? r.time)) continue;
       const next = updateSignal(sig, r, this.settings.risk.expiryBars);
       if (!next) continue;
       this.replaceActive(next);

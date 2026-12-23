@@ -18,8 +18,20 @@ export function timeAgo(iso: string, now: number) {
 const ACTIVE_NOTE: Partial<Record<Signal["status"], string>> = {
   pending: "Waiting for price to reach the limit",
   open: "Filled, trade running",
-  tp1: "TP1 hit, stop moved to entry",
+  tp1: "TP1 hit: half closed, stop moved to entry",
 };
+
+/** Signals that wait for a 15-minute rejection candle before entering. */
+function entryText(s: Signal): { label: string; note: string; order: string } {
+  const note = s.active ? ACTIVE_NOTE[s.status] ?? STATUS_TEXT[s.status] : STATUS_TEXT[s.status];
+  if (!s.confirm_tf) return { label: s.order === "limit" ? "Limit entry" : "Entry", note, order: s.order === "limit" ? "Limit order. " : "" };
+  if (s.filled_at) return { label: "Entry", note, order: "Entered at the close of a 15-minute rejection candle. " };
+  return {
+    label: "50% level",
+    note: s.active ? "No entry yet: waiting for a 15-minute candle to reject this level" : note,
+    order: s.active ? "Levels are planned; the entry and targets are set when a 15-minute candle confirms. " : "Never confirmed, so no trade. ",
+  };
+}
 
 const clamp = (v: number) => Math.min(100, Math.max(0, v));
 
@@ -74,6 +86,7 @@ export const SignalCard = memo(function SignalCard({ signal: s, price, fresh, no
   const r = (v: number) => (risk > 0 ? (Math.abs(v - s.entry) / risk).toFixed(1) : "–");
   const pips = (v: number) => toPips(s.pair, Math.abs(v - s.entry)).toFixed(1);
   const statusTone = s.status === "sl" ? "text-short" : s.status.startsWith("tp") ? "text-long" : "text-text";
+  const entry = entryText(s);
   const levels = [
     { label: "Stop", tone: "text-short", v: s.stop_loss, sign: "−" },
     { label: "Target 1", tone: "text-long", v: s.take_profit_1, sign: "+" },
@@ -100,8 +113,8 @@ export const SignalCard = memo(function SignalCard({ signal: s, price, fresh, no
 
       <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-entry/25 bg-entry/[0.08] px-3.5 py-3">
         <div className="min-w-0">
-          <p className="text-xs font-bold text-entry">{s.order === "limit" ? "Limit entry" : "Entry"}</p>
-          <p className="mt-0.5 text-xs text-muted">{s.active ? ACTIVE_NOTE[s.status] ?? STATUS_TEXT[s.status] : STATUS_TEXT[s.status]}</p>
+          <p className="text-xs font-bold text-entry">{entry.label}</p>
+          <p className="mt-0.5 text-xs text-muted">{entry.note}</p>
         </div>
         <p className="price text-xl font-medium text-entry sm:text-[22px]">{f(s.entry)}</p>
       </div>
@@ -142,7 +155,7 @@ export const SignalCard = memo(function SignalCard({ signal: s, price, fresh, no
 
       <p className="mt-4 text-sm leading-relaxed text-body">{s.confidence_reason}</p>
       <p className="mt-2 text-xs text-muted">
-        {s.order === "limit" ? "Limit order. " : ""}
+        {entry.order}
         {s.reason_source === "template"
           ? "Rule-based explanation."
           : `Explanation written by ${s.reason_source === "gemini" ? "Gemini" : "Claude"}; levels computed by rules.`}

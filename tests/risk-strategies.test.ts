@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { evaluate } from "@/lib/engine/evaluate";
 import { applyRisk, checkInvariants } from "@/lib/engine/risk";
 import { DEFAULT_SETTINGS, STRATEGY_IDS, type Settings, type Signal } from "@/lib/engine/schema";
-import { updateSignal } from "@/lib/engine/tracker";
+import { restateResult, updateSignal } from "@/lib/engine/tracker";
 import { TF_SECONDS, type Candle, type RawSignal } from "@/lib/engine/types";
 import { SyntheticMarket } from "@/lib/market/synthetic";
 
@@ -135,13 +135,35 @@ describe("tracker", () => {
   it("SL and TP in the same bar → assumes SL", () => {
     expect(updateSignal(sig, bar(1.11, 1.096), 48)?.status).toBe("sl");
   });
-  it("TP1 then breakeven → closes as tp1 with +2R", () => {
+  it("TP1 then breakeven → half banked at 2R, half at entry: +1R", () => {
     const a = updateSignal(sig, bar(1.1065, 1.1), 48)!;
-    expect(a).toMatchObject({ status: "tp1", active: true });
-    expect(updateSignal(a, bar(1.102, 1.0995), 48)).toMatchObject({ status: "tp1", active: false, result_r: 2 });
+    expect(a).toMatchObject({ status: "tp1", active: true, result_r: 1 });
+    expect(updateSignal(a, bar(1.102, 1.0995), 48)).toMatchObject({ status: "tp1", active: false, result_r: 1 });
   });
-  it("TP2 → +3R", () => {
-    expect(updateSignal(sig, bar(1.1095, 1.0995), 48)).toMatchObject({ status: "tp2", result_r: 3 });
+  it("TP2 → half at 2R, half at 3R: +2.5R, in one bar or after TP1", () => {
+    expect(updateSignal(sig, bar(1.1095, 1.0995), 48)).toMatchObject({ status: "tp2", result_r: 2.5 });
+    const a = updateSignal(sig, bar(1.1065, 1.1), 48)!;
+    expect(updateSignal(a, bar(1.1095, 1.105), 48)).toMatchObject({ status: "tp2", active: false, result_r: 2.5 });
+  });
+  it("a runner that expires counts its half at the last close", () => {
+    const a = { ...updateSignal(sig, bar(1.1065, 1.1), 48)!, bars_open: 47 };
+    // Last close is 1.5R above entry: half of 2R plus half of 1.5R.
+    expect(updateSignal(a, bar(1.105, 1.104, 1.1045), 48)).toMatchObject({ status: "tp1", active: false, result_r: 1.75 });
+  });
+  it("mirrors for SELL trades", () => {
+    const sell: Signal = { ...sig, direction: "SELL", stop_loss: 1.103, take_profit_1: 1.094, take_profit_2: 1.091 };
+    const a = updateSignal(sell, bar(1.1, 1.0935), 48)!;
+    expect(updateSignal(a, bar(1.1005, 1.098), 48)).toMatchObject({ status: "tp1", active: false, result_r: 1 });
+    expect(updateSignal(a, bar(1.095, 1.0905), 48)).toMatchObject({ status: "tp2", result_r: 2.5 });
+  });
+  it("restates results stored under the old full-position rule, once", () => {
+    const old = (status: Signal["status"], result_r: number | null): Signal => ({ ...sig, active: false, status, result_r });
+    expect(restateResult(old("tp1", 2)).result_r).toBe(1);
+    expect(restateResult(old("tp2", 3)).result_r).toBe(2.5);
+    expect(restateResult(restateResult(old("tp2", 3))).result_r).toBe(2.5);
+    for (const s of [old("sl", -1), old("expired", 0.4), old("cancelled", null)]) expect(restateResult(s)).toBe(s);
+    const current = updateSignal(updateSignal(sig, bar(1.1065, 1.1), 48)!, bar(1.1095, 1.105), 48)!;
+    expect(restateResult(current)).toBe(current);
   });
   it("expires after N bars marked to market", () => {
     const e = updateSignal({ ...sig, bars_open: 47 }, bar(1.1016, 1.1, 1.1015), 48)!;

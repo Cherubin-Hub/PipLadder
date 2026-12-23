@@ -28,6 +28,8 @@ const SETUP_TEXT: Record<string, string> = {
   "pd-sweep": "previous day sweep",
   "pw-sweep": "previous week sweep",
   "asia-sweep": "Asian range sweep",
+  "london-sweep": "London session sweep",
+  "newyork-sweep": "New York session sweep",
   "eq-sweep": "equal-level sweep",
   "swing-sweep": "swing sweep",
 };

@@ -1,6 +1,7 @@
 import "server-only";
 import postgres from "postgres";
 import { DEFAULT_SETTINGS, SettingsSchema, SignalSchema, type Settings, type Signal } from "../engine/schema";
+import { restateResult } from "../engine/tracker";
 import type { Candle } from "../engine/types";
 import type { SignalQuery, Store } from "./store";
 
@@ -60,7 +61,7 @@ async function listSignals(q: SignalQuery = {}): Promise<Signal[]> {
   const rows = await db`select data from pip.signals ${where} order by created_at desc limit ${Math.min(q.limit ?? 200, 5000)}`;
   return rows.map((r) => {
     const parsed = SignalSchema.safeParse(r.data);
-    return parsed.success ? parsed.data : (r.data as Signal);
+    return restateResult(parsed.success ? parsed.data : (r.data as Signal));
   });
 }
 

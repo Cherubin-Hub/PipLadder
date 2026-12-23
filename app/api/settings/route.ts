@@ -39,7 +39,7 @@ export async function PUT(req: Request) {
   if (ls.useTrendFilter && ls.biasFast >= ls.biasSlow) {
     return Response.json({ error: "Trend fast EMA must be shorter than slow EMA" }, { status: 400 });
   }
-  if (!(ls.usePd || ls.usePw || ls.useAsia || ls.useEq || ls.useSwing)) {
+  if (!(ls.usePd || ls.usePw || ls.useAsia || ls.useSessions || ls.useEq || ls.useSwing)) {
     return Response.json({ error: "Enable at least one liquidity pool" }, { status: 400 });
   }
   if (s.risk.rr2 < s.risk.rr1) {

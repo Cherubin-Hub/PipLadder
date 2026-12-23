@@ -16,6 +16,9 @@
  *   S/R:  --swing=3  --zones=120  --merge=0.25  --retest=20  --wick=0.5
  *   EMA:  --fast=20  --slow=50  --rsi=14  --rsimid=50  --lookback=10
  *   Sweep: --pd=on|off --pw=on|off --asia=on|off --eq=on|off --swings=on|off --reclaim=2 --breach=1 --trend=on|off --biasfast=20 --biasslow=50 --fiblimit=on|off --limitexp=6
+ *          --break=on|off --breakbars=12 --breakswing=2 --body=1   (wait for a structure break after the sweep)
+ *          --sessionlevels=on|off --confirm=on|off   (confirm: 15-minute rejection before entry; tests only the
+ *          months with cached 15min candles, for both rows)
  *
  * It also counts any published signal whose levels break the rules (stop or target on the
  * wrong side, reward:risk below the minimum); that number should always be 0.
@@ -23,6 +26,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { coveredByConfirm, replayConfirm } from "../lib/engine/confirm";
 import { evaluate } from "../lib/engine/evaluate";
 import { instrument, toPips } from "../lib/engine/pips";
 import { checkInvariants } from "../lib/engine/risk";
@@ -45,7 +49,7 @@ const args = new Map(
 );
 const KNOWN = ["preset", "strategy", "tf", "pairs", "sessions", "weekend", "atr", "buffer", "rr1", "rr2", "minrr", "spread", "expire",
   "swing", "bos", "ob", "prefer", "zones", "merge", "retest", "wick", "fast", "slow", "rsi", "rsimid", "lookback",
-  "pd", "pw", "asia", "eq", "swings", "reclaim", "breach", "trend", "biasfast", "biasslow", "fiblimit", "limitexp"];
+  "pd", "pw", "asia", "eq", "swings", "reclaim", "breach", "trend", "biasfast", "biasslow", "fiblimit", "limitexp", "break", "breakbars", "breakswing", "body", "sessionlevels", "confirm"];
 const unknown = [...args.keys()].filter((k) => !KNOWN.includes(k));
 if (unknown.length) fail(`Unknown option: --${unknown.join(", --")}. See the top of scripts/backtest-settings.ts.`);
 
@@ -112,6 +116,12 @@ function buildSettings(): Settings {
   set(ls, "biasSlow", num("biasslow"));
   if (args.has("fiblimit")) ls.useFibLimit = args.get("fiblimit") !== "off";
   set(ls, "limitExpiryBars", num("limitexp"));
+  if (args.has("break")) ls.useStructureBreak = args.get("break") !== "off";
+  set(ls, "breakBars", num("breakbars"));
+  set(ls, "breakSwing", num("breakswing"));
+  set(ls, "minDisplacementAtr", num("body"));
+  if (args.has("sessionlevels")) ls.useSessions = args.get("sessionlevels") !== "off";
+  if (args.has("confirm")) ls.useConfirm15m = args.get("confirm") !== "off";
   // Same validation as the Settings page: out-of-range values are refused, not clamped.
   const parsed = SettingsSchema.safeParse(s);
   if (!parsed.success) fail("Invalid settings:\n" + parsed.error.issues.map((i) => `  ${i.path.join(".")}: ${i.message}`).join("\n"));
@@ -130,7 +140,8 @@ function history(pair: string, tf: Timeframe): Candle[] {
 interface Trade { time: number; pair: string; r: number; net: number }
 interface Run { trades: Trade[]; published: number; invalid: number }
 
-function simulate(settings: Settings, data: Map<string, Candle[]>): Run {
+/** `quarters`: 15-minute candles by open time, for signals that wait for confirmation. */
+function simulate(settings: Settings, data: Map<string, Candle[]>, quarters: Map<string, Map<number, Candle>>, from: number): Run {
   const tf = settings.timeframe;
   const tfSec = TF_SECONDS[tf];
   const trades: Trade[] = [];
@@ -142,8 +153,15 @@ function simulate(settings: Settings, data: Map<string, Candle[]>): Run {
     let active: Signal[] = [];
     for (let i = 300; i < candles.length; i++) {
       const bar = candles[i];
-      active = active.flatMap((s) => {
-        const cur = updateSignal(s, { high: bar.high, low: bar.low, close: bar.close, time: bar.time + tfSec, start: bar.time, isBarClose: true }, settings.risk.expiryBars) ?? s;
+      if (bar.time < from) continue;
+      const small: Candle[] = [];
+      for (let t = bar.time; t < bar.time + tfSec; t += 900) {
+        const q = quarters.get(pair)?.get(t);
+        if (q) small.push(q);
+      }
+      active = active.flatMap((prev) => {
+        const s = replayConfirm(prev, small, settings.risk.expiryBars);
+        const cur = !s.active || coveredByConfirm(s, bar.time) ? s : updateSignal(s, { high: bar.high, low: bar.low, close: bar.close, time: bar.time + tfSec, start: bar.time, isBarClose: true }, settings.risk.expiryBars) ?? s;
         if (!cur.active && cur.status !== "cancelled") {
           const r = cur.result_r ?? 0;
           trades.push({ time: cur.bar_time, pair, r, net: r - spread / toPips(pair, Math.abs(cur.entry - cur.stop_loss)) });
@@ -165,6 +183,7 @@ function simulate(settings: Settings, data: Map<string, Candle[]>): Run {
         id: `${i}`, pair, timeframe: tf, strategy: settings.strategy, setup: res.raw.setup, ...levels,
         confidence_score: res.confidence, confidence_reason: "", reason_source: "template", indicators: {},
         created_at: new Date(closeTime * 1000).toISOString(), bar_time: bar.time, feed: "twelvedata", order: isLimit ? "limit" : "market",
+        confirm_tf: isLimit ? res.raw.confirm ?? null : null, ltf_until: null,
         valid_until: validUntil, close_at_valid_until: !isLimit, filled_at: null, setup_key: null,
         status: isLimit ? "pending" : "open", active: true, closed_at: null, result_r: null, bars_open: 0,
       });
@@ -228,7 +247,11 @@ function main() {
   const data = new Map(mine.pairs.map((p) => [p, history(p, mine.timeframe)] as const));
   const spans = [...data.values()].filter((c) => c.length > 300);
   if (!spans.length) fail("Not enough cached history (need more than 300 bars per pair).");
-  const from = Math.min(...spans.map((c) => c[300].time));
+  const ls = mine.params["liquidity-sweep"];
+  const confirms = mine.strategy === "liquidity-sweep" && ls.useFibLimit && ls.useConfirm15m && (mine.timeframe === "1h" || mine.timeframe === "30min");
+  const quarters = new Map(confirms ? mine.pairs.map((p) => [p, new Map(history(p, "15min").map((c) => [c.time, c]))] as const) : []);
+  // With confirmation, only the months that have 15-minute candles for every pair can be tested.
+  const from = Math.max(Math.min(...spans.map((c) => c[300].time)), ...[...quarters.values()].map((q) => q.keys().next().value ?? Infinity));
   const to = Math.max(...spans.map((c) => c.at(-1)!.time));
   const split = Math.floor((from + to) / 2);
   const day = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);
@@ -238,7 +261,7 @@ function main() {
   const diff = changes(mine);
   console.log(diff.length ? `Your changes from the default parameters:\n  ${diff.join("\n  ")}` : "No changes from the default parameters.");
 
-  const runs = [["Defaults", simulate(base, data)], ["Your settings", simulate(mine, data)]] as const;
+  const runs = [["Defaults", simulate(base, data, quarters, from)], ["Your settings", simulate(mine, data, quarters, from)]] as const;
   console.log("\n               trades  win  avg R/trade  total R  max drawdown  profit factor  1st half  2nd half  bad signals");
   for (const [label, run] of runs) {
     const s = summary(run, split);
@@ -252,7 +275,7 @@ function main() {
   }
   console.log(
     `\nR = multiples of the risk per trade, after an estimated spread (${mine.pairs.map((p) => `${p} ${instrument(p).typicalSpreadPips}p`).join(", ")}).` +
-      "\nMarket entries at the signal bar's close; limit orders wait at their published level. Signals still open at the end are left out. Slippage and commission are not included." +
+      "\nMarket entries at the signal bar's close; limit orders wait at their published level. Half closes at TP1, the rest runs to TP2 or back to entry. Signals still open at the end are left out. Slippage and commission are not included." +
       "\nA result that holds in only one half, or that comes from trying many settings on the same data, is likely to be luck." +
       "\nFor analysis and education only; not financial advice.",
   );

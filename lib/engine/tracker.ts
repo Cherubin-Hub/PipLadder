@@ -5,14 +5,21 @@ import type { Signal } from "./schema";
  * - pending (limit order): fills when price touches entry. If price reaches TP1 first, or
  *   the order outlives `valid_until`, it is cancelled (not a trade). A bar that fills the
  *   order AND touches the stop counts as a loss; a target on the fill bar is not counted.
- * - open: SL hit → "sl" (−1R). TP2 hit → "tp2". TP1 hit → "tp1", stays active as a runner
- *   with the stop moved to entry (breakeven).
- * - tp1 runner: back to entry → closed as "tp1" (+rr1 R). TP2 hit → "tp2" (+rr2 R).
+ *   With `confirm_tf` a touch is not enough: see confirm.ts.
+ * - open: SL hit → "sl" (−1R). TP1 hit → "tp1": half the position closes there, and the other
+ *   half stays active as a runner with the stop moved to entry (breakeven).
+ * - tp1 runner: back to entry → closed as "tp1". TP2 hit → "tp2".
+ * - A trade that reached TP1 scores both halves: ½·rr1 + ½·(what the runner made). With
+ *   targets at 2R and 3R that is +1R if the runner comes back to entry and +2.5R at TP2.
  * - If SL and a TP are both touched inside one bar, assume SL first (worst case).
  * - Day trades (`valid_until` set) are closed at that time at the bar close; other signals
- *   expire after `expiryBars` bars, marked to the last close.
- * Result R = reward / initial risk, where reward is measured to the level that closed it.
+ *   expire after `expiryBars` bars, marked to the last close (a runner's half included).
+ * Result R = reward / initial risk.
  */
+
+/** Share of the position closed at TP1. */
+export const TP1_SHARE = 0.5;
+
 export interface PriceRange {
   high: number;
   low: number;
@@ -25,11 +32,15 @@ export interface PriceRange {
 
 export function updateSignal(sig: Signal, r: PriceRange, expiryBars: number): Signal | null {
   if (!sig.active) return null;
+  // Filled or cancelled by 15-minute candles only (lib/engine/confirm.ts).
+  if (sig.status === "pending" && sig.confirm_tf) return null;
   const buy = sig.direction === "BUY";
   const risk = Math.abs(sig.entry - sig.stop_loss);
   const rAt = (price: number) => ((buy ? price - sig.entry : sig.entry - price) / risk);
   const at = new Date(r.time * 1000).toISOString();
-  const s: Signal = { ...sig };
+  /** Result of a trade that banked its first part at TP1 and closed the rest at `price`. */
+  const splitR = (price: number) => round2(TP1_SHARE * rAt(sig.take_profit_1) + (1 - TP1_SHARE) * rAt(price));
+  const s: Signal = { ...sig, scoring: "half" };
   const reachedUp = (lvl: number) => (buy ? r.high >= lvl : r.low <= lvl);
   const reachedDown = (lvl: number) => (buy ? r.low <= lvl : r.high >= lvl);
   const until = s.valid_until ? Date.parse(s.valid_until) / 1000 : null;
@@ -54,41 +65,57 @@ export function updateSignal(sig: Signal, r: PriceRange, expiryBars: number): Si
 
   if (s.status === "open") {
     if (reachedDown(s.stop_loss)) return close(s, "sl", -1, at);
-    if (reachedUp(s.take_profit_2)) return close(s, "tp2", round2(rAt(s.take_profit_2)), at);
+    if (reachedUp(s.take_profit_2)) return close(s, "tp2", splitR(s.take_profit_2), at);
     if (reachedUp(s.take_profit_1)) {
       s.status = "tp1";
-      s.result_r = round2(rAt(s.take_profit_1));
+      s.result_r = splitR(s.entry); // banked so far
     }
   } else if (s.status === "tp1") {
-    if (reachedDown(s.entry)) return close(s, "tp1", round2(rAt(s.take_profit_1)), at);
-    if (reachedUp(s.take_profit_2)) return close(s, "tp2", round2(rAt(s.take_profit_2)), at);
+    if (reachedDown(s.entry)) return close(s, "tp1", splitR(s.entry), at);
+    if (reachedUp(s.take_profit_2)) return close(s, "tp2", splitR(s.take_profit_2), at);
   }
 
   if (until !== null && closeAtUntil) {
     // Day trade: flat by the deadline.
     if (pastUntil) {
       if (s.status === "open") return close(s, "expired", round2(rAt(r.close)), at);
-      if (s.status === "tp1") return close(s, "tp1", round2(rAt(s.take_profit_1)), at);
+      if (s.status === "tp1") return close(s, "tp1", splitR(r.close), at);
     }
     if (r.isBarClose) s.bars_open += 1;
   } else if (r.isBarClose) {
     s.bars_open += 1;
     if (s.bars_open >= expiryBars) {
       if (s.status === "open") return close(s, "expired", round2(rAt(r.close)), at);
-      if (s.status === "tp1") return close(s, "tp1", round2(rAt(s.take_profit_1)), at);
+      if (s.status === "tp1") return close(s, "tp1", splitR(r.close), at);
     }
   }
   const changed = s.status !== sig.status || s.bars_open !== sig.bars_open;
   return changed ? s : null;
 }
 
-function cancel(s: Signal, at: string): Signal {
+export function cancel(s: Signal, at: string): Signal {
   return { ...s, status: "cancelled", active: false, result_r: null, closed_at: at };
 }
 function close(s: Signal, status: Signal["status"], r: number, at: string): Signal {
   return { ...s, status, active: false, result_r: r, closed_at: at };
 }
 const round2 = (x: number) => Math.round(x * 100) / 100;
+
+/**
+ * Signals stored before half was closed at TP1 counted the full target on the whole position
+ * (+2R and +3R). Restate those on the current rule when they are read, so old and new results
+ * can be averaged. A TP1 result is restated with its runner closed at entry, because the price
+ * of a runner that expired was not kept.
+ */
+export function restateResult(s: Signal): Signal {
+  if (s.scoring === "half" || s.result_r === null || (s.status !== "tp1" && s.status !== "tp2")) return s;
+  const risk = Math.abs(s.entry - s.stop_loss);
+  if (!(risk > 0)) return s;
+  const r1 = Math.abs(s.take_profit_1 - s.entry) / risk;
+  const r2 = Math.abs(s.take_profit_2 - s.entry) / risk;
+  const runner = s.status === "tp2" ? r2 : 0;
+  return { ...s, scoring: "half", result_r: round2(TP1_SHARE * r1 + (1 - TP1_SHARE) * runner) };
+}
 
 export interface Stats {
   /** Trades: every signal except cancelled limit orders. */

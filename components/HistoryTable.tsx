@@ -118,7 +118,7 @@ export function HistoryTable() {
         </button>
       </div>
       <p className={ui.intro}>
-        Every signal the engine produced, with its outcome. A signal counts as a win once TP1 is reached; after TP1 the stop moves to entry.
+        Every signal the engine produced, with its outcome. A signal counts as a win once TP1 is reached: half the position closes there, and the stop for the other half moves to entry.
         If the stop and a target fall inside the same bar, the stop is assumed to have hit first.
       </p>
 

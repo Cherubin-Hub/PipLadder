@@ -69,6 +69,14 @@ const STRATEGY_PARAM_TIP: Partial<Record<StrategyId, Record<string, TipCopy>>> =
       text: "Watches the high and low formed between 00:00 UTC and the London open (07:00 London time). Often swept when European volume arrives.",
       effect: "Applies only to intraday charts (1h or faster); ignored on 4h and daily charts.",
     },
+    useSessions: {
+      text: "Watches the high and low of the last finished London session (07:00–16:00 London time) and New York session (08:00–17:00 New York time).",
+      effect: "Applies only to intraday charts (1h or faster); ignored on 4h and daily charts.",
+    },
+    useConfirm15m: {
+      text: "When price returns to the 50% level, waits for a 15-minute candle that touches the level and closes back in the trade's direction, then enters at that candle's close. The stop stays put and both targets are measured again from the real entry.",
+      effect: "On: skips pullbacks that run straight through the level, but the entry is a little worse. Works on 30min and 1h charts, and uses 1 extra credit every 15 minutes for each pair with a waiting signal.",
+    },
     useEq: {
       text: "Watches equal highs (double tops) and equal lows (double bottoms), where stop-losses often cluster tightly together.",
       effect: "On: reveals equal-level tolerance and swing settings below.",
@@ -109,8 +117,24 @@ const STRATEGY_PARAM_TIP: Partial<Record<StrategyId, Record<string, TipCopy>>> =
       text: "Longer EMA period on the higher-timeframe chart that acts as the baseline for trend direction.",
       effect: "Higher: tracks broader, longer-lasting trends. Lower: tracks shorter swings. Must stay above Trend fast EMA (max 60 so it fits inside stored history).",
     },
+    useStructureBreak: {
+      text: "After a sweep, waits for proof that price has turned: a candle must close beyond the nearest swing on the other side (below the last swing low for a sell, above the last swing high for a buy). The sweep is dropped if price first goes past its extreme.",
+      effect: "On: far fewer signals, each with a confirmed turn. Off: signals as soon as price closes back inside the level.",
+    },
+    breakBars: {
+      text: "How many closed candles after the sweep the structure break may take. If it has not happened by then, the sweep is ignored.",
+      effect: "Lower (e.g. 6): only quick reversals. Higher (e.g. 24): also accepts slow ones, with more signals.",
+    },
+    breakSwing: {
+      text: "How many candles on each side confirm the swing that has to break.",
+      effect: "Lower: smaller, closer swings that break sooner. Higher: bigger swings, so later and fewer signals.",
+    },
+    minDisplacementAtr: {
+      text: "The move away from the sweep needs at least one candle with a body this large, measured in multiples of ATR (recent average candle size).",
+      effect: "Higher: only strong, decisive moves count. 0: turns this check off.",
+    },
     useFibLimit: {
-      text: "When enabled, posts a pending limit order at the 50% midpoint (high + low) / 2 of the closed sweep/reclaim candle instead of entering at its close. Skips candles that closed on the wrong side of 50%.",
+      text: "Posts a pending limit order at a 50% pullback instead of entering at the close. With the structure break on, 50% is measured across the whole move, from the sweep's extreme to the end of the move. With it off, it is the middle of the last closed candle.",
       effect: "On: tighter entry and stop distance, but misses strong reversals that run without pulling back. Off: enters immediately at the closed candle's close.",
     },
     limitExpiryBars: {
@@ -216,7 +240,7 @@ const RISK_FIELDS: {
     key: "rr1",
     label: "TP1 reward:risk",
     tip: {
-      text: "First profit target as a multiple of the risk distance (entry to stop loss). Also acts as the minimum allowed reward:risk. Once TP1 hits, the stop moves to entry (breakeven).",
+      text: "First profit target as a multiple of the risk distance (entry to stop loss). Also acts as the minimum allowed reward:risk. Once TP1 hits, half the position closes and the stop for the other half moves to entry (breakeven).",
       effect: "Lower (e.g. 1.5): hit more often, smaller wins. Higher (e.g. 2.0+): hit less often, bigger wins.",
     },
     step: 0.1,
@@ -227,8 +251,8 @@ const RISK_FIELDS: {
     key: "rr2",
     label: "TP2 reward:risk",
     tip: {
-      text: "Second (runner) profit target as a multiple of the initial risk distance. Must be equal to or greater than TP1.",
-      effect: "Higher (e.g. 3–4): bigger winners on strong moves, but more trades stop back at breakeven after TP1.",
+      text: "Profit target for the half still open after TP1, as a multiple of the initial risk distance. Must be equal to or greater than TP1.",
+      effect: "Higher (e.g. 3–4): bigger winners on strong moves, but the second half stops back at breakeven more often.",
     },
     step: 0.1,
     min: 0.5,
@@ -249,7 +273,7 @@ const RISK_FIELDS: {
     key: "expiryBars",
     label: "Expire after (bars)",
     tip: {
-      text: "Maximum number of candles a trade stays open. If neither stop loss nor TP2 is hit by then, an open trade closes at the latest bar close (and a TP1 runner locks in TP1).",
+      text: "Maximum number of candles a trade stays open. If neither stop loss nor TP2 is hit by then, whatever is still open closes at the latest bar close.",
       effect: "For example, 48 bars is 2 days on 1h or 8 days on 4h. Lower: frees up signals sooner. Higher: gives trades more time to play out.",
     },
     step: 1,
@@ -280,7 +304,7 @@ const DATA_TIP: Record<"dataSource" | "creditsPerMinute" | "creditsPerDay" | "de
   },
   creditsPerDay: {
     text: "Self-imposed daily budget of Twelve Data API requests.",
-    effect: "Keep at 800 on the free plan. Each hourly scan uses about 1 credit per selected pair (up to 192/day with 8 pairs).",
+    effect: "Keep at 800 on the free plan. Each hourly scan uses about 1 credit per selected pair (up to 192/day with 8 pairs). A pair waiting for a 15-minute confirmation adds up to 4 an hour.",
   },
   demoBarSeconds: {
     text: "How many real seconds pass before the local Demo feed closes one simulated candle and starts the next.",

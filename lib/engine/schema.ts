@@ -44,7 +44,13 @@ export const SignalSchema = z.object({
   active: z.boolean(),
   closed_at: z.string().nullable(),
   result_r: z.number().nullable(),
+  /** "half" = result_r closes half at TP1. Missing on signals stored before that rule (see restateResult). */
+  scoring: z.literal("half").optional(),
   bars_open: z.number().int(),
+  /** Set when a pending signal waits for a rejection candle on this timeframe (lib/engine/confirm.ts). */
+  confirm_tf: z.literal("15min").nullable().optional(),
+  /** Confirmed signals: unix sec up to which 15-minute candles have been processed. */
+  ltf_until: z.number().nullable().optional(),
   /** Signals stored before this field existed all came from the demo feed. */
   feed: z.enum(FEEDS).default("demo"),
   /** market = enter at the signal bar's close; limit = pending order at `entry`. */
@@ -97,6 +103,14 @@ export const LiquiditySweepParams = z.object({
   biasSlow: z.number().int().min(10).max(60).default(50),
   useFibLimit: z.boolean().default(true),
   limitExpiryBars: z.number().int().min(1).max(48).default(6),
+  /** Off by default so settings saved before this existed keep their rules; the 1h setup turns it on. */
+  useStructureBreak: z.boolean().default(false),
+  breakBars: z.number().int().min(1).max(48).default(12),
+  breakSwing: z.number().int().min(1).max(5).default(2),
+  minDisplacementAtr: z.number().min(0).max(5).default(1),
+  /** Off by default for the same reason; the 1h setup turns both on. */
+  useSessions: z.boolean().default(false),
+  useConfirm15m: z.boolean().default(false),
 });
 
 export type EmaRsiParams = z.infer<typeof EmaRsiParams>;
@@ -136,7 +150,7 @@ export const DAYPLAN_TIMEFRAME = "1h" as const;
 
 export const SettingsSchema = z.object({
   dayplan: DayPlanSettings.default(DayPlanSettings.parse({})),
-  /** Default from the real-data backtest: Smart Money on 1h was the strongest combination. */
+  /** The Classic setup. Over six years of real 1h data it lost slightly after spread. */
   strategy: z.enum(STRATEGY_IDS).default("smc"),
   params: z
     .object({

@@ -41,4 +41,6 @@ export interface RawSignal {
   order?: "market" | "limit";
   /** For limit orders: cancel the unfilled pending order after this many bars. */
   validUntilBars?: number;
+  /** For limit orders: wait for a rejection candle on this timeframe at `entry` instead of filling on touch. */
+  confirm?: "15min";
 }

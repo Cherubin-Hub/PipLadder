@@ -226,6 +226,130 @@ describe("liquidity-sweep strategy", () => {
     const past = updateSignal(filled, { high: 1.102, low: 1.0995, close: 1.101, time: until, start: until - 3600, isBarClose: true }, 48)!;
     expect([past.status, past.active]).toEqual(["open", true]);
     const hitTp2 = updateSignal(past, { high: 1.1065, low: 1.101, close: 1.106, time: until + 3600, start: until, isBarClose: true }, 48)!;
-    expect([hitTp2.status, hitTp2.result_r, hitTp2.active]).toEqual(["tp2", 3, false]);
+    expect([hitTp2.status, hitTp2.result_r, hitTp2.active]).toEqual(["tp2", 2.5, false]);
+  });
+});
+
+describe("liquidity-sweep with a structure break", () => {
+  const T0 = sec("2026-12-14T22:00:00Z"); // first bar of a new forex day
+  const base = { usePd: true, usePw: false, useAsia: false, useEq: false, useSwing: false, useTrendFilter: false, reclaimBars: 1, useStructureBreak: true };
+  const params = (o: Partial<LiquiditySweepParams> = {}) => LiquiditySweepParams.parse({ ...base, ...o });
+  const H1 = 3600;
+
+  /** Quiet 1h bars with yesterday's high at 1.1060 and today: swing low 1.0980, sweep to 1.1070, then `after`. */
+  function sellSeries(after: Omit<Candle, "time">[]): Candle[] {
+    const quiet = Array.from({ length: 24 * 8 }, () => ({ open: 1.1, high: 1.102, low: 1.099, close: 1.1 }));
+    quiet[quiet.length - 12] = { open: 1.1, high: 1.106, low: 1.0995, close: 1.101 }; // PDH
+    const today = [
+      { open: 1.1, high: 1.101, low: 1.0992, close: 1.1002 },
+      { open: 1.1002, high: 1.1012, low: 1.0991, close: 1.1 },
+      { open: 1.1, high: 1.1005, low: 1.098, close: 1.0995 }, // swing low
+      { open: 1.0995, high: 1.1025, low: 1.0993, close: 1.102 },
+      { open: 1.102, high: 1.1045, low: 1.1015, close: 1.104 },
+      { open: 1.104, high: 1.107, low: 1.1035, close: 1.105 }, // sweeps 1.1060, closes back below
+      ...after,
+    ];
+    return [...quiet, ...today].map((b, i) => ({ ...b, time: T0 + (i - quiet.length) * H1 }));
+  }
+  const drift = { open: 1.105, high: 1.1055, low: 1.102, close: 1.1025 };
+  const breakBar = { open: 1.1025, high: 1.103, low: 1.0965, close: 1.097 }; // closes below 1.0980
+  const run = (c: Candle[], p: LiquiditySweepParams) => liquiditySweep.evaluate(c, { pair: "EUR/USD", atr: atr(c, 14), timeframe: "1h" }, p);
+  /** The same prices upside down, so a SELL setup becomes a BUY setup. */
+  const flip = (c: Candle[]) => c.map((b) => ({ time: b.time, open: 2.2 - b.open, high: 2.2 - b.low, low: 2.2 - b.high, close: 2.2 - b.close }));
+
+  it("waits for the break, then posts a limit at 50% of the whole move (SELL)", () => {
+    expect(run(sellSeries([]), params())).toBeNull(); // the sweep alone is not enough
+    expect(run(sellSeries([drift]), params())).toBeNull();
+    const sig = run(sellSeries([drift, breakBar]), params())!;
+    expect(sig).toMatchObject({ direction: "SELL", setup: "pd-sweep", order: "limit" });
+    expect(sig.structureLevel).toBe(1.107); // stop goes past the sweep extreme
+    expect(sig.entry).toBeCloseTo((1.107 + 1.0965) / 2, 6);
+    expect(sig.indicators.structureBreak).toBe(1.098);
+  });
+
+  it("mirrors for BUY", () => {
+    const sig = run(flip(sellSeries([drift, breakBar])), params())!;
+    expect(sig.direction).toBe("BUY");
+    expect(sig.structureLevel).toBeCloseTo(2.2 - 1.107, 6);
+    expect(sig.entry).toBeCloseTo(2.2 - (1.107 + 1.0965) / 2, 6);
+  });
+
+  it("fires once: later closes below the same swing do not repeat it", () => {
+    const next = { open: 1.097, high: 1.0975, low: 1.092, close: 1.0925 };
+    expect(run(sellSeries([drift, breakBar, next]), params())).toBeNull();
+  });
+
+  it("drops the sweep when price trades past its extreme before the break", () => {
+    const spike = { open: 1.105, high: 1.1075, low: 1.102, close: 1.1025 };
+    expect(run(sellSeries([spike, breakBar]), params())).toBeNull();
+  });
+
+  it("drops the sweep when the break comes after the window", () => {
+    expect(run(sellSeries([drift, breakBar]), params({ breakBars: 1 }))).toBeNull();
+    expect(run(sellSeries([drift, breakBar]), params({ breakBars: 2 }))).not.toBeNull();
+  });
+
+  it("needs one strong candle in the move, unless the check is off", () => {
+    expect(run(sellSeries([drift, breakBar]), params({ minDisplacementAtr: 3 }))).toBeNull();
+    expect(run(sellSeries([drift, breakBar]), params({ minDisplacementAtr: 0 }))).not.toBeNull();
+  });
+
+  it("enters at the close of the break when the 50% limit is off", () => {
+    expect(run(sellSeries([drift, breakBar]), params({ useFibLimit: false }))).toMatchObject({ entry: 1.097, order: "market", structureLevel: 1.107 });
+  });
+
+  it("never uses candles after the break (no repainting)", () => {
+    const c = sellSeries([drift, breakBar]);
+    const later = [...c, { time: c.at(-1)!.time + H1, open: 1.097, high: 1.12, low: 1.08, close: 1.1 }];
+    expect(run(later.slice(0, -1), params())).toEqual(run(c, params()));
+  });
+
+  it("is off by default, so settings saved earlier keep their rules", () => {
+    expect(LiquiditySweepParams.parse({})).toMatchObject({ useStructureBreak: false, useSessions: false, useConfirm15m: false });
+  });
+
+  it("asks for a 15-minute confirmation on 1h and 30min charts only, and only with the 50% entry", () => {
+    const c = sellSeries([drift, breakBar]);
+    expect(run(c, params({ useConfirm15m: true }))?.confirm).toBe("15min");
+    expect(run(c, params())?.confirm).toBeUndefined();
+    expect(run(c, params({ useConfirm15m: true, useFibLimit: false }))?.confirm).toBeUndefined();
+    const on4h = liquiditySweep.evaluate(c, { pair: "EUR/USD", atr: atr(c, 14), timeframe: "4h" }, params({ useConfirm15m: true, useStructureBreak: false }));
+    expect(on4h?.confirm).toBeUndefined();
+  });
+
+  it("sweeps the last finished London session's high, not one still forming", () => {
+    // 1h bars from Mon 14 Dec 00:00 UTC (winter: London session is 07:00–16:00 UTC).
+    const start = sec("2026-12-07T00:00:00Z");
+    const quiet: Candle[] = Array.from({ length: 24 * 7 + 17 }, (_, i) => ({ time: start + i * H1, open: 1.1, high: 1.101, low: 1.099, close: 1.1 }));
+    const at = (iso: string) => quiet.findIndex((b) => b.time === sec(iso));
+    quiet[at("2026-12-14T10:00:00Z")].high = 1.103; // London high
+    const sweep = { open: 1.102, high: 1.1035, low: 1.1005, close: 1.101 };
+    const only = LiquiditySweepParams.parse({ usePd: false, usePw: false, useAsia: false, useEq: false, useSwing: false, useSessions: true, useFibLimit: false, reclaimBars: 1 });
+
+    const after = [...quiet, { ...sweep, time: quiet.at(-1)!.time + H1 }]; // 17:00, London has closed
+    const sig = run(after, only);
+    expect(sig).toMatchObject({ direction: "SELL", setup: "london-sweep" });
+    expect(sig!.indicators.poolLevel).toBe(1.103);
+
+    const during = [...quiet.slice(0, at("2026-12-14T12:00:00Z")), { ...sweep, time: sec("2026-12-14T12:00:00Z") }];
+    expect(run(during, only)?.indicators.poolLevel).not.toBe(1.103);
+  });
+
+  it("gives valid 1:2 and 1:3 levels through evaluate()", () => {
+    const c = sellSeries([drift, breakBar]);
+    const settings: Settings = {
+      ...DEFAULT_SETTINGS, strategy: "liquidity-sweep", timeframe: "1h", sessions: ["asia", "london", "newyork", "overlap"],
+      risk: { atrPeriod: 14, atrBuffer: 0.1, rr1: 2, rr2: 3, minRR: 2, maxSpreadPctOfRisk: 10, expiryBars: 48 },
+      params: { ...DEFAULT_SETTINGS.params, "liquidity-sweep": params() },
+    };
+    const res = evaluate("EUR/USD", c, settings);
+    expect(res.kind).toBe("signal");
+    if (res.kind !== "signal") return;
+    const l = res.levels;
+    const risk = l.stop_loss - l.entry;
+    expect(checkInvariants(l)).toBeNull();
+    expect(l.stop_loss).toBeGreaterThan(1.107);
+    expect((l.entry - l.take_profit_1) / risk).toBeCloseTo(2, 2);
+    expect((l.entry - l.take_profit_2) / risk).toBeCloseTo(3, 2);
   });
 });

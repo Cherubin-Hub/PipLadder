@@ -1,7 +1,9 @@
 import "server-only";
 import { explain, explainStatus } from "../ai/explain";
+import { confirmFrom, CONFIRM_SECONDS, coveredByConfirm, needsConfirmBars, replayConfirm } from "../engine/confirm";
 import { evaluate } from "../engine/evaluate";
 import type { Settings, Signal } from "../engine/schema";
+import { isWeekend } from "../engine/sessions";
 import { computeStats, updateSignal } from "../engine/tracker";
 import { TF_SECONDS, type Candle } from "../engine/types";
 import { findWatchZones } from "../engine/watchzones";
@@ -11,8 +13,10 @@ import type { ListedZone } from "./engine";
 import { buildSignal, computeOverlays } from "./signals";
 
 /**
- * Hosted mode (Vercel + Supabase): one stateless pass per run, triggered every hour by a
- * Vercel Schedule. For each pair it downloads the latest candles (1 Twelve Data credit),
+ * Hosted mode (Vercel + Supabase): one stateless pass per run, triggered every 15 minutes by a
+ * Vercel Schedule. The first run of each hour is a full scan. The others only check signals
+ * waiting for a 15-minute entry confirmation (1 credit per pair that has one), and cost
+ * nothing when there are none. A full scan: for each pair it downloads the latest candles (1 Twelve Data credit),
  * tracks open signals against every candle closed since the last run, evaluates the
  * strategy on each of those candles, refreshes the watch zones and stores everything.
  * Safe to run twice: a per-pair cursor means each closed candle is processed once, and a
@@ -55,14 +59,21 @@ const cursorKey = (pair: string, tf: string) => `cursor:${pair}:${tf}`;
 const zonesKey = (pair: string) => `zones:${pair}`;
 const pairKey = (pair: string) => `pair:${pair}`;
 
-export async function runScan(): Promise<ScanReport> {
+const FULL_SCAN = "fullscan";
+
+/** "full" scans now. "auto" (the schedule) does a full scan once an hour, else only the 15-minute checks. */
+export async function runScan(mode: "full" | "auto" = "full"): Promise<ScanReport> {
   const db = await store();
   const now = Math.floor(Date.now() / 1000);
   if (!(await db.acquireLease("scan", LEASE_SECONDS))) {
     return { at: now, ok: true, message: "Another scan is already running.", newSignals: 0, updatedSignals: 0, credits: 0, skipped: "locked" };
   }
   try {
+    // The minute's margin stops a run just before the hour from counting as the next hour's scan.
+    const hour = Math.floor((now - 60) / 3600);
+    if (mode === "auto" && (await db.getState<number>(FULL_SCAN)) === hour) return await confirmOnly(db, now);
     const report = await scanOnce(db, now);
+    await db.setState(FULL_SCAN, hour);
     await db.setState("scan", report satisfies ScanStatus);
     return report;
   } catch (e) {
@@ -75,7 +86,54 @@ export async function runScan(): Promise<ScanReport> {
   }
 }
 
-async function scanOnce(db: Awaited<ReturnType<typeof store>>, now: number): Promise<ScanStatus> {
+type Db = Awaited<ReturnType<typeof store>>;
+
+/** Apply new 15-minute candles to this pair's signals that need them. Uses 1 credit if there are any. */
+async function confirmPair(feed: TwelveDataFeed, pair: string, active: Signal[], settings: Settings, now: number, save: (s: Signal) => Promise<void>) {
+  const waiting = active.filter((a) => a.pair === pair && needsConfirmBars(a));
+  const since = Math.min(...waiting.map(confirmFrom));
+  if (!waiting.length || now - since < CONFIRM_SECONDS) return { credits: 0, updated: 0 };
+  const bars = await withCreditRetry(() => feed.confirmBars(pair, since));
+  let updated = 0;
+  for (const sig of waiting) {
+    const next = replayConfirm(sig, bars, settings.risk.expiryBars);
+    if (next === sig) continue;
+    await save(next);
+    if (next.status !== sig.status) updated++;
+  }
+  return { credits: 1, updated };
+}
+
+/** The runs between full scans. The dashboard's scan status only changes if something happened. */
+async function confirmOnly(db: Db, now: number): Promise<ScanReport> {
+  const idle: ScanReport = { at: now, ok: true, message: "No signal is waiting for a 15-minute confirmation.", newSignals: 0, updatedSignals: 0, credits: 0, skipped: "nothing to confirm" };
+  if (isWeekend(now)) return idle;
+  const settings = await db.getSettings();
+  const active = (await db.listSignals({ activeOnly: true, feed: "twelvedata", limit: 500 })).filter((s) => settings.pairs.includes(s.pair));
+  const pairs = [...new Set(active.filter(needsConfirmBars).map((s) => s.pair))];
+  if (!pairs.length) return idle;
+  const key = process.env.TWELVEDATA_API_KEY?.trim();
+  if (!key) throw new Error("TWELVEDATA_API_KEY is not set.");
+  const feed = new TwelveDataFeed(key, { creditsPerMinute: settings.creditsPerMinute, creditsPerDay: settings.creditsPerDay });
+  const failures: string[] = [];
+  let credits = 0;
+  let updated = 0;
+  for (const pair of pairs) {
+    try {
+      const r = await confirmPair(feed, pair, active, settings, now, (s) => db.upsertSignal(s));
+      credits += r.credits;
+      updated += r.updated;
+    } catch (e) {
+      failures.push(`${pair}: ${(e as Error).message}`);
+    }
+  }
+  const message = [`Checked 15-minute entries on ${pairs.length} pair${pairs.length === 1 ? "" : "s"}, ${updated} updated`, ...(failures.length ? [`failed: ${failures.join("; ")}`] : [])].join(", ");
+  const report: ScanStatus = { at: now, ok: !failures.length, message, newSignals: 0, updatedSignals: updated, credits };
+  if (updated || failures.length) await db.setState("scan", report);
+  return report;
+}
+
+async function scanOnce(db: Db, now: number): Promise<ScanStatus> {
   const key = process.env.TWELVEDATA_API_KEY?.trim();
   if (!key) throw new Error("TWELVEDATA_API_KEY is not set.");
   const settings: Settings = await db.getSettings();
@@ -86,6 +144,7 @@ async function scanOnce(db: Awaited<ReturnType<typeof store>>, now: number): Pro
   let active = (await db.listSignals({ activeOnly: true, feed: "twelvedata", limit: 500 })).filter((s) => settings.pairs.includes(s.pair));
   const created: { sig: Signal; notes: string[] }[] = [];
   const failures: string[] = [];
+  const lateChecks: string[] = [];
   let updated = 0;
   let credits = 0;
 
@@ -95,8 +154,17 @@ async function scanOnce(db: Awaited<ReturnType<typeof store>>, now: number): Pro
   };
 
   for (const pair of settings.pairs) {
+    // Before the chart candles, which take over tracking once a confirmed trade's hour is complete.
     try {
-      const { closed, forming } = await historyWithRetry(feed, pair, tf);
+      const r = await confirmPair(feed, pair, active, settings, now, save);
+      credits += r.credits;
+      updated += r.updated;
+    } catch (e) {
+      // Caught up from where it stopped by the next run.
+      lateChecks.push(`${pair}: ${(e as Error).message}`);
+    }
+    try {
+      const { closed, forming } = await withCreditRetry(() => feed.history(pair, tf, HISTORY));
       credits += 1;
       if (!closed.length) throw new Error("no candles returned");
       await db.saveCandles(pair, tf, closed.slice(-HISTORY));
@@ -110,7 +178,7 @@ async function scanOnce(db: Awaited<ReturnType<typeof store>>, now: number): Pro
         const idx = closed.indexOf(bar);
         const range = { high: bar.high, low: bar.low, close: bar.close, time: bar.time + tfSec, start: bar.time, isBarClose: true };
         // 1) Track open signals (never against their own trigger candle).
-        for (const sig of active.filter((a) => a.pair === pair && bar.time > a.bar_time)) {
+        for (const sig of active.filter((a) => a.pair === pair && bar.time > a.bar_time && !coveredByConfirm(a, bar.time))) {
           const next = updateSignal(sig, range, settings.risk.expiryBars);
           if (!next) continue;
           await save(next);
@@ -163,7 +231,8 @@ async function scanOnce(db: Awaited<ReturnType<typeof store>>, now: number): Pro
   const ok = failures.length < settings.pairs.length;
   const parts = [`Scanned ${settings.pairs.length - failures.length}/${settings.pairs.length} pairs`, `${created.length} new signal${created.length === 1 ? "" : "s"}`];
   if (failures.length) parts.push(`failed: ${failures.join("; ")}`);
-  return { at: now, ok: ok && failures.length === 0, message: parts.join(", "), newSignals: created.length, updatedSignals: updated, credits };
+  if (lateChecks.length) parts.push(`15-minute check failed: ${lateChecks.join("; ")}`);
+  return { at: now, ok: ok && failures.length === 0 && lateChecks.length === 0, message: parts.join(", "), newSignals: created.length, updatedSignals: updated, credits };
 }
 
 /** Resolves to null if the promise has not settled within ms. */
@@ -174,13 +243,13 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
 }
 
 /** The free plan allows 8 credits a minute: on HTTP 429, wait for the window to reset and retry once. */
-async function historyWithRetry(feed: TwelveDataFeed, pair: string, tf: Settings["timeframe"]) {
+async function withCreditRetry<T>(request: () => Promise<T>): Promise<T> {
   try {
-    return await feed.history(pair, tf, HISTORY);
+    return await request();
   } catch (e) {
     if (!/HTTP 429|credits/i.test((e as Error).message)) throw e;
     await new Promise((r) => setTimeout(r, 62_000));
-    return await feed.history(pair, tf, HISTORY);
+    return await request();
   }
 }
 

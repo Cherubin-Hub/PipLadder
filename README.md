@@ -34,7 +34,7 @@ Restart `npm run dev` after editing `.env.local`.
    - *Smart money* (default, on 1h): a break of structure, then the first return to the order block or fair value gap. It signals when a candle reaches the zone's 50% level and closes back out of it, and enters at that close.
 3. **Risk layer** (shared): the stop goes beyond the structure level by an ATR buffer, and TP1/TP2 are reward:risk multiples. The signal is rejected if R:R is below the minimum, the spread is too wide, it's outside your sessions or on the weekend, or a signal in the same direction is already open.
 4. **Explanation**: the AI provider chosen in Settings (Claude or Gemini) gets the finished signal and writes 1–3 sentences. It can't change any level.
-5. **Tracking**: each signal is followed to TP1 (stop then moves to entry), TP2, SL or expiry. Results show as R multiples in History.
+5. **Tracking**: each signal is followed to TP1 (half closes, and the stop for the other half moves to entry), TP2, SL or expiry. Results show as R multiples in History.
 
 **Watch zones** (Smart money only): the dashboard lists the fresh zones near price before they trigger, with the level that would fire a signal and where the stop would go. They are levels to watch, not trades. In the 1h backtest nearly every signal came from a zone listed beforehand (typically about 3 hours ahead), and about 1 in 5 zones became a signal.
 
@@ -43,7 +43,7 @@ Restart `npm run dev` after editing `.env.local`.
 Setting `DATABASE_URL` switches the app to **hosted mode**:
 
 - Signals, candles, watch zones and settings are stored in Supabase Postgres (schema `pip`, row level security on, not exposed to the Supabase Data API).
-- A Vercel Schedule (`hourly-scan` in `vercel.json`) runs a private function at minute 2 of every hour. It downloads the latest candles for each pair (1 Twelve Data credit per pair, about 96 a day for 4 pairs), tracks open signals, evaluates the strategy, refreshes the watch zones and stores everything. It catches up on missed candles (up to 48) and never processes a candle twice.
+- A Vercel Schedule (`hourly-scan` in `vercel.json`) runs a private function every 15 minutes. The first run of each hour is a full scan; the others only check signals waiting for a 15-minute entry confirmation (1 credit per pair that has one, otherwise none). A full scan downloads the latest candles for each pair (1 Twelve Data credit per pair, about 96 a day for 4 pairs), tracks open signals, evaluates the strategy, refreshes the watch zones and stores everything. It catches up on missed candles (up to 48) and never processes a candle twice.
 - The dashboard loads the stored snapshot and refreshes every minute. **Scan now** runs a scan on demand.
 - With `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` set, every page and API route needs a signed-in Supabase user (`proxy.ts`). Create the user in the Supabase dashboard and turn sign-ups off.
 

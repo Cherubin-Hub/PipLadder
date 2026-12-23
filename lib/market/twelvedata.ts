@@ -1,3 +1,4 @@
+import { CONFIRM_SECONDS, CONFIRM_TF } from "../engine/confirm";
 import { TF_SECONDS, type Candle, type Timeframe } from "../engine/types";
 import type { Feed, FeedHandlers } from "./feed";
 
@@ -142,6 +143,13 @@ export class TwelveDataFeed implements Feed {
     const last = candles[candles.length - 1];
     const forming = last && last.time + tfSec > this.now() ? candles.pop()! : null;
     return { closed: candles, forming };
+  }
+
+  /** 1 credit, however far back it goes. */
+  async confirmBars(pair: string, since: number): Promise<Candle[]> {
+    const count = Math.max(2, Math.ceil((this.now() - since) / CONFIRM_SECONDS) + 1);
+    const { closed } = await this.history(pair, CONFIRM_TF, count);
+    return closed.filter((c) => c.time >= since);
   }
 
   /** Seconds between /price polls that keeps us inside the daily budget. */
