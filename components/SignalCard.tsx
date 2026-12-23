@@ -115,6 +115,12 @@ export const SignalCard = memo(function SignalCard({ signal: s, price, fresh, no
         <div className="min-w-0">
           <p className="text-xs font-bold text-entry">{entry.label}</p>
           <p className="mt-0.5 text-xs text-muted">{entry.note}</p>
+          {s.status === "pending" && s.valid_until && (
+            <p className="mt-0.5 text-xs text-muted">
+              Cancel if not {s.confirm_tf ? "confirmed" : "filled"} by{" "}
+              {new Date(s.valid_until).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+            </p>
+          )}
         </div>
         <p className="price text-xl font-medium text-entry sm:text-[22px]">{f(s.entry)}</p>
       </div>
