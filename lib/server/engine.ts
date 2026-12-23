@@ -2,6 +2,7 @@ import "server-only";
 import { explain, explainStatus, resetExplainState } from "../ai/explain";
 import { CONFIRM_SECONDS, confirmFrom, coveredByConfirm, needsConfirmBars, replayConfirm } from "../engine/confirm";
 import { evaluate } from "../engine/evaluate";
+import type { NewsEvent } from "../engine/news";
 import type { Settings, Signal } from "../engine/schema";
 import { computeStats, updateSignal } from "../engine/tracker";
 import { TF_SECONDS, type Candle } from "../engine/types";
@@ -9,6 +10,7 @@ import { DemoFeed } from "../market/demo";
 import type { Feed } from "../market/feed";
 import { TwelveDataFeed } from "../market/twelvedata";
 import { getSettings, listSignals, saveSettings, upsertSignal } from "./db";
+import { measureReactions, newsForEngine, refreshNews } from "./news";
 import { buildSignal, computeOverlays, type Overlays } from "./signals";
 
 export type { Overlays } from "./signals";
@@ -18,6 +20,8 @@ const HISTORY_BARS = 500;
 /** Ask for a 15-minute candle this long after it closes, and once more if the provider was late. */
 const CONFIRM_DELAY = 5;
 const CONFIRM_RETRY = 30;
+/** How often to look for new calendar data and unmeasured news reactions. The calendar itself is fetched hourly. */
+const NEWS_CHECK_MS = 15 * 60_000;
 
 export type EngineEvent =
   | { type: "tick"; pair: string; price: number; time: number; forming: Candle }
@@ -49,6 +53,9 @@ class Engine {
   private status: Omit<EngineStatus, "ai" | "clock"> = { source: "demo", level: "ok", message: "starting" };
   private starting: Promise<void> | null = null;
   private confirmTimer: ReturnType<typeof setInterval> | null = null;
+  private newsTimer: ReturnType<typeof setInterval> | null = null;
+  /** Calendar for the news pause: empty when it is off, and on the demo feed, whose clock is simulated. */
+  private news: NewsEvent[] = [];
   /** Per pair: the last 15-minute close asked for, and how often. */
   private confirmTries = new Map<string, { close: number; tries: number }>();
 
@@ -121,6 +128,13 @@ class Engine {
 
     this.confirmTries.clear();
     this.confirmTimer = setInterval(() => this.checkConfirmations(), 1000);
+    this.news = [];
+    if (this.feed.kind === "twelvedata") {
+      const feed = this.feed;
+      this.news = (await newsForEngine(s)).events; // the stored calendar, so a slow download can't delay the start
+      void this.checkNews(feed);
+      this.newsTimer = setInterval(() => void this.checkNews(feed), NEWS_CHECK_MS);
+    }
 
     this.feed.start(s.pairs, s.timeframe, {
       tick: (pair, price, time) => this.onTick(pair, price, time),
@@ -133,6 +147,8 @@ class Engine {
     await this.ensureStarted();
     this.feed?.stop();
     if (this.confirmTimer) clearInterval(this.confirmTimer);
+    if (this.newsTimer) clearInterval(this.newsTimer);
+    this.newsTimer = null;
     await saveSettings(next);
     this.candles.clear();
     this.forming.clear();
@@ -190,7 +206,7 @@ class Engine {
     this.emit({ type: "bar", pair, bar, overlays: this.overlays(pair, 3) });
 
     // 2) Evaluate the active strategy on CLOSED candles only.
-    const res = evaluate(pair, list, this.settings);
+    const res = evaluate(pair, list, this.settings, this.settings.timeframe, this.news);
     let result = res.kind === "none" ? res.reason : `${res.levels.direction} signal`;
     if (res.kind === "signal") {
       const dup = this.active.some((a) => a.pair === pair && a.direction === res.levels.direction);
@@ -203,6 +219,16 @@ class Engine {
     const ev = { time: bar.time, result };
     this.lastEval.set(pair, ev);
     this.emit({ type: "eval", pair, ...ev });
+  }
+
+  /** Refresh the calendar (at most hourly), then measure finished events in the background. */
+  private async checkNews(feed: Feed) {
+    await refreshNews();
+    const { events, problem } = await newsForEngine(this.settings);
+    if (this.feed !== feed) return; // restarted meanwhile
+    this.news = events;
+    if (problem) this.setStatus("warn", `${problem}.`);
+    void measureReactions(feed, this.settings.pairs);
   }
 
   private async createSignal(pair: string, bar: Candle, res: Extract<ReturnType<typeof evaluate>, { kind: "signal" }>) {

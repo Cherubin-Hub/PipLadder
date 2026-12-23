@@ -27,7 +27,8 @@ export function Watchlist({ selected, onSelect }: Props) {
   return (
     <nav aria-label="Watchlist">
       <h2 className="sr-only">Watchlist</h2>
-      <ul className="flex gap-2 overflow-x-auto px-3 pb-4 pt-1 sm:px-5">
+      {/* relative: keeps the screen-reader text inside this scroller, or it makes the whole page scroll sideways on phones. */}
+      <ul className="relative flex gap-2 overflow-x-auto px-3 pb-4 pt-1 sm:px-5">
         {pairs.map((p) => {
           const open = signals.filter((s) => s.pair === p.pair && s.active);
           const first = open[0];

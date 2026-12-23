@@ -55,6 +55,21 @@ const WEEKEND_TIP: TipCopy = {
   effect: "Recommended on for intraday and 4-hour charts. Turn off for daily candles that close at midnight UTC.",
 };
 
+const NEWS_TIP: Record<"pause" | "before" | "after", TipCopy> = {
+  pause: {
+    text: "Holds back new signals on a pair when high-impact news for one of its currencies is close (US news for gold). News makes price jump, but not in a known direction.",
+    effect: "On: fewer signals. It does not cancel orders already waiting or close open trades. In testing it made no clear difference to either setup. Off: signals appear as usual, with a warning.",
+  },
+  before: {
+    text: "How long before the news new signals stop.",
+    effect: "On 4-hour charts, candles rarely close within 30 minutes of news. Use 240 or more to cover the candle before it, up to 1440 (a full day).",
+  },
+  after: {
+    text: "How long after the news new signals stay off, while price is still swinging.",
+    effect: "Moves are usually calmer about an hour after most releases, and two to three hours after a Fed decision.",
+  },
+};
+
 const STRATEGY_PARAM_TIP: Partial<Record<StrategyId, Record<string, TipCopy>>> = {
   "liquidity-sweep": {
     usePd: {
@@ -287,6 +302,12 @@ export function SettingsForm() {
       .catch((e: Error) => setLoadError(e.message === "Failed to fetch" ? "Could not reach the server. Check your connection." : e.message));
   }, [loadTry]);
 
+  // The form loads after the page, so a link to a section (/settings#news) has to be followed here.
+  const loaded = !!s && !!meta;
+  useEffect(() => {
+    if (loaded && window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+  }, [loaded]);
+
   if (!s || !meta) {
     return (
       <div className={`${ui.page} max-w-4xl`}>
@@ -479,6 +500,29 @@ export function SettingsForm() {
         </div>
       </Section>
 
+      {/* News */}
+      <Section id="news" title="News" note="Warnings about big news always show on signals. You can also hold new signals back. Setups and Restore defaults leave this alone.">
+        <CheckOption
+          label="Pause new signals around high-impact news"
+          checked={s.news.pause}
+          tip={NEWS_TIP.pause}
+          onChange={(checked) => patch({ news: { ...s.news, pause: checked } })}
+        />
+        {s.news.pause && (
+          <div className="mt-4 grid gap-4 sm:grid-cols-3">
+            <Field label="Minutes before" tip={NEWS_TIP.before}>
+              {(id) => <NumberInput id={id} int min={0} max={1440} value={s.news.before} onChange={(n) => patch({ news: { ...s.news, before: n } })} />}
+            </Field>
+            <Field label="Minutes after" tip={NEWS_TIP.after}>
+              {(id) => <NumberInput id={id} int min={0} max={1440} value={s.news.after} onChange={(n) => patch({ news: { ...s.news, after: n } })} />}
+            </Field>
+          </div>
+        )}
+        <p className="mt-3 text-sm text-muted">
+          <Link href="/news" className={ui.link}>See the news calendar</Link>
+        </p>
+      </Section>
+
       {/* Market */}
       <Section title="Market" note="Choose up to 8 instruments and the candle size to scan.">
         <div className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-body">
@@ -636,9 +680,9 @@ function stableKey(x: unknown): string {
   return JSON.stringify(x);
 }
 
-function Section({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
+function Section({ id, title, note, children }: { id?: string; title: string; note?: string; children: React.ReactNode }) {
   return (
-    <fieldset className={`${ui.card} mt-5`}>
+    <fieldset id={id} className={`${ui.card} mt-5 scroll-mt-3`}>
       {/* A floated legend sits inside the card instead of on its border. */}
       <legend className={`${ui.cardTitle} float-left w-full`}>{title}</legend>
       <div className="clear-both">
@@ -695,6 +739,7 @@ function fieldName(path: (string | number)[], meta: Meta): string {
   const [head, a, b] = path.map(String);
   if (head === "risk") return RISK_FIELDS.find((f) => f.key === a)?.label ?? a;
   if (head === "params") return meta.strategies.find((x) => x.id === a)?.fields.find((f) => f.key === b)?.label ?? `${a} ${b}`;
+  if (head === "news") return a === "before" ? "Minutes before news" : "Minutes after news";
   const names: Record<string, string> = {
     creditsPerMinute: "Credits per minute",
     creditsPerDay: "Credits per day",

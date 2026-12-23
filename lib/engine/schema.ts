@@ -110,6 +110,16 @@ export const RiskSettings = z.object({
 });
 export type RiskSettings = z.infer<typeof RiskSettings>;
 
+/** Optional pause of new signals around scheduled high-impact news (lib/engine/news.ts). Not part of a setup. */
+export const NewsSettings = z.object({
+  /** Off by default, so settings saved before this existed keep their rules. */
+  pause: z.boolean().default(false),
+  /** Minutes. Up to a day before, so 4h and daily charts can use it too. */
+  before: z.number().int().min(0).max(1440).default(30),
+  after: z.number().int().min(0).max(1440).default(60),
+});
+export type NewsSettings = z.infer<typeof NewsSettings>;
+
 export const SettingsSchema = z.object({
   /** Settings saved with a strategy that has been removed fall back to this one. */
   strategy: z.enum(STRATEGY_IDS).default("liquidity-sweep").catch("liquidity-sweep"),
@@ -123,6 +133,7 @@ export const SettingsSchema = z.object({
   risk: RiskSettings.default(RiskSettings.parse({})),
   sessions: z.array(z.enum(SESSIONS)).default(["london", "newyork"]),
   blockWeekend: z.boolean().default(true),
+  news: NewsSettings.default(NewsSettings.parse({})),
   pairs: z.array(z.string()).min(1).max(8).default(["EUR/USD", "GBP/USD", "USD/JPY", "XAU/USD"]),
   timeframe: z.enum(TIMEFRAMES).default("1h"),
   aiNotes: z.boolean().default(true),

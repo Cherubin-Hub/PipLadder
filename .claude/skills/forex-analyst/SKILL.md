@@ -42,6 +42,7 @@ Evaluate on **closed candles only**. The forming candle is never used for entrie
   - `rr_ratio` (to TP1) is below `minRR` (default 2.0),
   - spread is more than 10% of the risk distance,
   - the time is outside the enabled sessions,
+  - the news pause is on and the candle closes near high-impact news for the pair (reason `news (USD CPI m/m)`),
   - an open signal already exists for the same pair and direction (cooldown), or
   - risk is 0 or not finite.
 - **Sanity invariants** (assert them and cover them with tests):
@@ -51,6 +52,13 @@ Evaluate on **closed candles only**. The forming candle is never used for entrie
 - London: 07:00–16:00 Europe/London local time. New York: 08:00–17:00 America/New_York local time.
 - The overlap is the intersection of the two. Settings lets the user enable any of London, New York or the overlap.
 - No signals from Friday 21:00 UTC through Sunday 21:00 UTC. Flag a weekend gap if the first Monday candle opens more than 1×ATR from Friday's close.
+
+## News (`lib/engine/news.ts`)
+- News is a **risk warning, never a direction**. Never use an event, forecast or headline to choose BUY or SELL, to move a level or to change the confidence score.
+- Only high-impact events count for warnings and the pause. A pair is affected by news for its own currencies, and gold by USD news (`newsCurrencies` in the instrument table).
+- Pause (`settings.news`: `pause` false, `before` 30, `after` 60, up to 1440 minutes): checked at the candle close, in `applyRisk`. It blocks new signals only; waiting orders and open trades are left alone. 4h candles rarely close within 30 minutes of news, so 4h users who want it to matter need about 240.
+- `evaluate(..., news)` takes the events as an argument. The live engine and the scan pass them, the demo feed never does, and the backtest does with `--news=on`.
+- No current calendar means no pause: signals continue, and the app says so.
 
 ## Pip math (`lib/engine/pips.ts`)
 | Instrument | Pip size | Price decimals |
@@ -96,4 +104,5 @@ Every signal must validate against the Zod schema in `lib/engine/schema.ts`:
 - [ ] Weekend gap and session filter are applied
 - [ ] Spread guard is applied
 - [ ] Cooldown prevents duplicate open signals
+- [ ] With the news pause off, or no calendar, signals are the same as without news
 - [ ] The Claude explanation has a timeout and template fallback, and never changes numbers

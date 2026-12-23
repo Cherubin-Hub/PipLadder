@@ -44,6 +44,7 @@ next-env.d.ts
 # local data
 /data/*.db*
 /data/history/
+/data/news/
 
 .vercel
 .env*

@@ -17,6 +17,7 @@ Pip Ladder is a forex signal reader. It watches currency pairs and gold, and giv
 
 - **Signals** (dashboard and History): the active strategy runs on every closed candle. Each signal is tracked to TP1 (half closes there and the stop for the other half moves to entry), TP2, the stop or expiry. Its result in R counts both halves: with 2R and 3R targets, +1R if the second half returns to entry and +2.5R at TP2 (`TP1_SHARE` in `lib/engine/tracker.ts`). Signals stored before this rule have no `scoring` field; `restateResult` converts them when either storage backend reads them.
 - **Setups** (`/setups`, `lib/engine/presets.ts`): backtested combinations of strategy, timeframe, sessions and risk. Choosing one saves it to Settings at once, with Undo. It keeps the user's pairs, data source, credits and AI settings. There are two: `intraday-sweep` and `daily-sweep`. Without saved settings the app uses `daily-sweep` (`STARTING_SETTINGS`).
+- **News** (`/news`, `lib/engine/news.ts`): this week's economic calendar, Fed and ECB headlines, how far each pair moved after a high-impact release, and a guide to how news moves price. The dashboard shows the next high-impact event for the selected pair, and active signals carry a warning when one is close. News is a **risk warning, never a direction**: keep it neutral in colour and never turn it into a buy or sell. An optional pause (Settings, off by default) holds back new signals from 30 minutes before to 60 minutes after high-impact news; it does not cancel orders already waiting.
 
 ## Stack
 
@@ -25,6 +26,7 @@ Pip Ladder is a forex signal reader. It watches currency pairs and gold, and giv
 - zod v4 for every schema (`lib/engine/schema.ts`), and vitest for tests.
 - Charts: `lightweight-charts`.
 - Market data: Twelve Data (`lib/market/twelvedata.ts`), or a demo feed with simulated prices when there is no key.
+- News: Forex Factory's free weekly calendar file, and the Fed and ECB RSS feeds (`lib/server/news.ts`). No key needed.
 - Node **24** (`engines` in `package.json`).
 
 ## Two ways it runs
@@ -61,16 +63,18 @@ A new variable must be added to `.env.local.example` (name and comment only, no 
 ## Where things are
 
 ```
-app/                pages: / (dashboard), /history, /setups, /settings, /login
-app/api/            settings, signals, snapshot, scan, stream (SSE), cron/scan (scheduled, private)
-components/         one file per UI piece (SignalCard, SignalList, Watchlist, TrackRecord, SettingsForm, SetupsPage, Nav, skeletons)
+app/                pages: / (dashboard), /news, /history, /setups, /settings, /login
+app/api/            settings, signals, snapshot, news, scan, stream (SSE), cron/scan (scheduled, private)
+components/         one file per UI piece (SignalCard, SignalList, Watchlist, TrackRecord, SettingsForm, SetupsPage, NewsPage, NewsNotice, Nav, skeletons)
 lib/engine/         pure, testable logic: indicators, pips, sessions, risk, tracker, strategies/,
                     trend (higher-timeframe EMA trend), confirm (15-minute entries), presets (the tested setups on /setups), schema (zod)
+                    news (calendar parsing, pause, reactions), newsGuide (event explanations and measured numbers)
 lib/market/         Twelve Data feed, demo feed, synthetic market
-lib/server/         engine loop, hourly scan, storage backends
+lib/server/         engine loop, hourly scan, news download and cache, storage backends
+lib/client/         browser state (store), news hook (news), wording (labels), shared classes (ui)
 lib/ai/explain.ts   Claude/Gemini explanation with timeout and template fallback
 lib/supabase/       Supabase client and config for login
-scripts/            backtest, history download, db migration, one-off scan
+scripts/            backtest, history download, past-news download and study, db migration, one-off scan
 tests/              vitest unit tests
 proxy.ts            login gate (this Next.js version uses proxy.ts, not middleware.ts)
 ```
@@ -94,7 +98,7 @@ Settings flow: `GET /api/settings` returns `{settings, meta}`, `PUT /api/setting
 
 **A setup:** add it to `PRESETS` in `lib/engine/presets.ts`. Give its numbers from `npm run backtest:settings -- --preset=<id>`, and explain in its text why it works and where it is weak.
 
-**A page:** add it under `app/`, and add a link in `components/Nav.tsx`. The header must still fit at 320px wide. `proxy.ts` protects new pages automatically.
+**A page:** add it under `app/`, and add a link in `components/Nav.tsx`. The header must still fit at 320px wide (on phones the links have their own row, and five fit). `proxy.ts` protects new pages automatically.
 
 ## Commands
 
@@ -105,6 +109,9 @@ Settings flow: `GET /api/settings` returns `{settings, meta}`, `PUT /api/setting
 | `npx tsc --noEmit` and `npm run lint` | Type check and lint (must pass before any commit) |
 | `npm run history` | Download real history into `data/history/` (keeps files already there; `--refresh` replaces them and costs about 160 credits) |
 | `npm run backtest:settings` | Compare your settings, or a setup with `--preset=<id>`, with the defaults |
+| `npm run backtest:settings -- --preset=<id> --news=on` | Compare a setup with and without the news pause (`--newsbefore=30 --newsafter=60`), only up to where the past news ends |
+| `npm run news:history` | Download past news dates once (68 MB, checked by SHA-256) and keep a small file in `data/news/` |
+| `npm run news:study` | Reproduce the numbers in the News page guide |
 | `npm run db:migrate` | Apply `db/migrations/` to Supabase |
 | `npm run scan` | Run one scan now |
 
@@ -120,11 +127,16 @@ Settings flow: `GET /api/settings` returns `{settings, meta}`, `PUT /api/setting
 **Data and backtests**
 - Twelve Data credits are limited (free plan: 8 a minute, 800 a day). Backtests and experiments use the cached history in `data/history/`. Do not download history unless the user asks.
 - The 1h history covers Oct 2020 to Dec 2026, the 15min and 4h history Nov 2020 to Dec 2026 (4h before 2024 is built from the 1h candles, on Twelve Data's own 4h start times). Judge 1h ideas on all of it: the first version of `intraday-sweep` made +0.12R a trade on the last 14 months, which its rules were chosen on, and lost 0.19R a trade on the five years before. The current rules (4h trend, session levels, 15-minute confirmation) follow the owner's chosen method, not a backtest: over six years they lost 0.12R a trade with confirmation (217 trades, all four pairs negative) and 0.15R without it (317 trades). Four extra filters were tested one at a time (rules fixed first, chosen on signals before 2024, checked on 2024 to 2026) and none was adopted: room to the next liquidity level (-0.09R, then +0.06R), daily EMA trend (+0.04R, then -0.24R), lower/upper half of the 5-day range (+0.15R, then -0.12R; 45 trades) and fair value gap entry (+0.05R, then -0.22R). Those years are now used up for choosing rules for this setup. `daily-sweep` uses a 50% limit entry by the owner's choice, so users have time to place the order: -0.01R (±0.13) a trade over six years (392 trades). With a market entry at the candle close it made +0.06R (±0.09, 773 trades), and +0.04R (±0.12) on the years before May 2024 that it was not tuned on: small, not proven. Test a new rule on years it was not tuned on before trusting it.
+- **News pause, tested once** with the rule fixed first (30 minutes before, 60 after), Nov 2020 to Apr 2025: `daily-sweep` 289 trades at 0.00R became 274 at 0.00R (biggest drop 15.9R, then 18.3R); `intraday-sweep` 171 trades at -0.11R became 140 at -0.07R (22.9R, then 16.2R). Not proven, so it stays off by default. Worse fills at the release are not modelled. Don't tune the minutes on these years.
+- **Past news** (`data/news/`, git-ignored, never commit it): a third-party copy of the Forex Factory calendar up to April 2025. Its times are partly wrong or missing; `scripts/download-news.ts` repairs what it can and leaves out what it can't (665 high-impact rows, mostly speeches). Use it for these studies only.
+- **The guide's numbers** live in `STUDY` in `lib/engine/newsGuide.ts` and must match `npm run news:study`.
 - Present a backtest result with its trade count, win rate, average R, biggest drop and test period, plus its weak spots. A past result does not promise future ones.
 - A new or changed setup in `lib/engine/presets.ts` must have numbers you reproduced with `npm run backtest:settings -- --preset=<id>`. Keep `tests/presets.test.ts` passing.
 
 **Code**
 - Keep engine code pure and shared: the live engine, the hourly scan and the backtests call the same functions.
+- **News data** (`lib/server/news.ts`): downloaded on the server at most about once an hour under the `news` lease (a failure waits 15 minutes and keeps the last good copy) and stored with `getState`/`setState` under `news:calendar`, `news:headlines`, `news:tried` and `news:reactions`, so it needs no table. A news failure must never stop a scan or a signal. If the pause is on and there is no current calendar, signals continue, and the scan message and the News page say the pause is not working. The demo feed never gets news, because its clock is simulated. Which currencies move a pair is `newsCurrencies` in `lib/engine/pips.ts` (gold uses USD). News settings are not part of a setup, so presets and Restore defaults leave them alone.
+- **News limits:** the calendar covers the current week only and has no actual results. Keep the credit and link to Forex Factory, keep the page behind the login when hosted, and read their terms before opening the app to more people.
 - Add or update tests in `tests/` when you change logic in `lib/engine/`.
 - **Strategies** (`lib/engine/strategies/`): only `liquidity-sweep` (schema defaults: the 5 original pools, `reclaimBars: 2`, `useTrendFilter: false`, `useStructureBreak: false`, `useFibLimit: true` pending limit with `limitExpiryBars: 6` — unfilled limits cancel at expiry or TP1 without force-closing filled trades via `close_at_valid_until: false`). With `useStructureBreak`, a sweep only counts once a candle closes beyond the nearest swing on the other side (`breakSwing: 2`) within `breakBars: 12`, with a candle body of at least `minDisplacementAtr: 1`, and before price passes the sweep extreme; the 50% limit is then measured from the sweep extreme to the end of the move instead of on the last candle. It stays off by default so saved settings keep their rules. With `useConfirm15m` (30min and 1h charts), a touch of the 50% level does not fill the order: `lib/engine/confirm.ts` waits for a 15-minute candle that trades at the level and closes back in the trade's direction, enters at its close, and measures both targets again. It cancels at the stop, at TP1 or at expiry. 15-minute candles track the trade until the next chart candle opens (`ltf_until`). `useSessions` adds the last finished London and New York session's high and low. Both are off by default. `intraday-sweep` (`1h`, 4h trend filter, session levels, structure break, 15-minute confirmation at 50% for 12 bars, `0.1` ATR buffer, `2/3R`) and `daily-sweep` (`4h`, PDH/PDL only, 50% limit entry for 6 bars, daily trend filter, `1.0` ATR buffer, `1.5/2.5R`) are enabled on `/setups`. `ema-rsi`, `sr` and `smc` were removed because their setups did not make money; their ids stay in `SignalSchema` and `labels.ts` so past signals still show in History, and settings saved with them fall back to `liquidity-sweep`. `ParamField.visibleWhenAny` hides dependent strategy fields in Settings until their toggle is enabled.
 - **Settings UI** (`components/SettingsForm.tsx`, `components/InfoTip.tsx`): removes the strategy radio picker (strategies are chosen on `/setups`, and Settings displays and edits only the active setup's strategy parameters) and the redundant `minRR` field (syncing `risk.minRR = risk.rr1` when `rr1` changes, while keeping `minRR` in the schema for compatibility). Includes a **Restore defaults** button that resets the active setup's fields (`timeframe`, `sessions`, `blockWeekend`, `risk`, and strategy params, keeping pairs/data/credits/AI) back to the matching preset and stays disabled when no setup field differs from that preset. Every option has an accessible hover/focus/tap `?` tooltip (`InfoTip`) explaining what it does and what changing it affects. In hosted mode (`meta.hosted`), it hides the `dataSource` dropdown (forced to `twelvedata` on save), hides `demoBarSeconds`, shows `aiProvider` only when both AI keys are set, and uses hourly-scan wording instead of engine-restart wording.
@@ -144,7 +156,8 @@ Settings flow: `GET /api/settings` returns `{settings, meta}`, `PUT /api/setting
 
 - **"fetch failed" or `UNABLE_TO_VERIFY_LEAF_SIGNATURE` on Twelve Data or AI calls:** the network re-signs HTTPS traffic with a company certificate. `instrumentation.ts` loads the operating system's certificates through `lib/server/system-ca.ts` (not on Vercel). It needs Node 24, so check the Node version first.
 - **No signals:** check the sessions, the weekend rule and the minimum R:R in Settings. Signals only appear inside the chosen sessions.
-- **Twelve Data limit reached:** the credit budget is set in Settings (`creditsPerMinute`, `creditsPerDay`). Each hourly scan costs about 1 credit per pair, plus 1 every 15 minutes for each pair with a signal waiting for confirmation.
+- **Twelve Data limit reached:** the credit budget is set in Settings (`creditsPerMinute`, `creditsPerDay`). Each hourly scan costs about 1 credit per pair, plus 1 every 15 minutes for each pair with a signal waiting for confirmation, plus 1 per pair after a high-impact release to measure the reaction (at most 4 per run).
+- **News is missing or out of date:** the News page shows the reason. The new week is usually published on Sunday. Behind a company network, see the certificate note above.
 
 **Next.js 16 note:** this is not the Next.js in your training data. Check `node_modules/next/dist/docs/` before writing Next.js code (see the managed block below).
 

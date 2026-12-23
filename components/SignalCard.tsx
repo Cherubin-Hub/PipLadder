@@ -1,6 +1,7 @@
 "use client";
 
 import { DirectionArrow } from "@/components/DirectionMark";
+import { SignalNews } from "@/components/NewsNotice";
 import { memo } from "react";
 import { formatPrice, toPips } from "@/lib/engine/pips";
 import type { Signal } from "@/lib/engine/schema";
@@ -124,6 +125,8 @@ export const SignalCard = memo(function SignalCard({ signal: s, price, fresh, no
         </div>
         <p className="price text-xl font-medium text-entry sm:text-[22px]">{f(s.entry)}</p>
       </div>
+
+      <SignalNews signal={s} />
 
       <dl className="mt-2 grid grid-cols-1 gap-2 min-[400px]:grid-cols-3">
         {levels.map((l) => (

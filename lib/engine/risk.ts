@@ -1,3 +1,4 @@
+import type { NewsEvent } from "./news";
 import { instrument, roundPrice } from "./pips";
 import type { RiskSettings, SessionName } from "./schema";
 import { isWeekend, sessionAllowed, sessionAt } from "./sessions";
@@ -12,6 +13,8 @@ export interface RiskCtx {
   risk: RiskSettings;
   sessions: SessionName[];
   blockWeekend: boolean;
+  /** Set when the news pause covers this bar's close (lib/engine/news.ts). */
+  news?: NewsEvent | null;
   /** Spread override in price units; defaults to the instrument's typical spread. */
   spread?: number;
 }
@@ -42,6 +45,7 @@ export function applyRisk(raw: RawSignal, ctx: RiskCtx): RiskResult {
   if (ctx.blockWeekend && isWeekend(ctx.closeTime)) return { ok: false, reason: "weekend" };
   const sess = sessionAt(ctx.closeTime);
   if (!sessionAllowed(sess, ctx.sessions)) return { ok: false, reason: `off-session (${sess.label})` };
+  if (ctx.news) return { ok: false, reason: `news (${ctx.news.currency} ${ctx.news.title})` };
   if (prev && bar.time - prev.time > 2 * 86400 && Math.abs(bar.open - prev.close) > ctx.atr) {
     return { ok: false, reason: "weekend-gap" };
   }

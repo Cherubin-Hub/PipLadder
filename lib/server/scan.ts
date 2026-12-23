@@ -8,13 +8,15 @@ import { computeStats, updateSignal } from "../engine/tracker";
 import { TF_SECONDS, type Candle } from "../engine/types";
 import { TwelveDataFeed } from "../market/twelvedata";
 import { store } from "./db";
+import { measureReactions, newsForEngine, refreshNews } from "./news";
 import { buildSignal, computeOverlays } from "./signals";
 
 /**
  * Hosted mode (Vercel + Supabase): one stateless pass per run, triggered every 15 minutes by a
  * Vercel Schedule. The first run of each hour is a full scan. The others only check signals
  * waiting for a 15-minute entry confirmation (1 credit per pair that has one), and cost
- * nothing when there are none. A full scan: for each pair it downloads the latest candles (1 Twelve Data credit),
+ * nothing when there are none (after high-impact news they also measure how price moved, 1 credit
+ * per pair, at most 4 a run). A full scan: for each pair it downloads the latest candles (1 Twelve Data credit),
  * tracks open signals against every candle closed since the last run, evaluates the
  * strategy on each of those candles and stores everything.
  * Safe to run twice: a per-pair cursor means each closed candle is processed once, and a
@@ -103,9 +105,18 @@ async function confirmPair(feed: TwelveDataFeed, pair: string, active: Signal[],
 
 /** The runs between full scans. The dashboard's scan status only changes if something happened. */
 async function confirmOnly(db: Db, now: number): Promise<ScanReport> {
+  const settings = await db.getSettings();
+  const report = await confirmEntries(db, now, settings);
+  // Here and not in the full scan, which needs the plan's credits per minute for its own candles.
+  const key = process.env.TWELVEDATA_API_KEY?.trim();
+  if (!key || isWeekend(now)) return report;
+  const feed = new TwelveDataFeed(key, { creditsPerMinute: settings.creditsPerMinute, creditsPerDay: settings.creditsPerDay });
+  return { ...report, credits: report.credits + (await measureReactions(feed, settings.pairs)) };
+}
+
+async function confirmEntries(db: Db, now: number, settings: Settings): Promise<ScanReport> {
   const idle: ScanReport = { at: now, ok: true, message: "No signal is waiting for a 15-minute confirmation.", newSignals: 0, updatedSignals: 0, credits: 0, skipped: "nothing to confirm" };
   if (isWeekend(now)) return idle;
-  const settings = await db.getSettings();
   const active = (await db.listSignals({ activeOnly: true, feed: "twelvedata", limit: 500 })).filter((s) => settings.pairs.includes(s.pair));
   const pairs = [...new Set(active.filter(needsConfirmBars).map((s) => s.pair))];
   if (!pairs.length) return idle;
@@ -134,6 +145,8 @@ async function scanOnce(db: Db, now: number): Promise<ScanStatus> {
   const key = process.env.TWELVEDATA_API_KEY?.trim();
   if (!key) throw new Error("TWELVEDATA_API_KEY is not set.");
   const settings: Settings = await db.getSettings();
+  await refreshNews();
+  const news = await newsForEngine(settings);
   const tf = settings.timeframe;
   const tfSec = TF_SECONDS[tf];
   const feed = new TwelveDataFeed(key, { creditsPerMinute: settings.creditsPerMinute, creditsPerDay: settings.creditsPerDay });
@@ -182,7 +195,7 @@ async function scanOnce(db: Db, now: number): Promise<ScanStatus> {
           updated++;
         }
         // 2) Evaluate the strategy on closed candles up to this one.
-        const res = evaluate(pair, closed.slice(Math.max(0, idx + 1 - HISTORY), idx + 1), settings);
+        const res = evaluate(pair, closed.slice(Math.max(0, idx + 1 - HISTORY), idx + 1), settings, tf, news.events);
         let result = res.kind === "none" ? res.reason : `${res.levels.direction} signal`;
         if (res.kind === "signal") {
           if (active.some((a) => a.pair === pair && a.direction === res.levels.direction)) {
@@ -222,6 +235,7 @@ async function scanOnce(db: Db, now: number): Promise<ScanStatus> {
   const parts = [`Scanned ${settings.pairs.length - failures.length}/${settings.pairs.length} pairs`, `${created.length} new signal${created.length === 1 ? "" : "s"}`];
   if (failures.length) parts.push(`failed: ${failures.join("; ")}`);
   if (lateChecks.length) parts.push(`15-minute check failed: ${lateChecks.join("; ")}`);
+  if (news.problem) parts.push(news.problem);
   return { at: now, ok: ok && failures.length === 0 && lateChecks.length === 0, message: parts.join(", "), newSignals: created.length, updatedSignals: updated, credits };
 }
 

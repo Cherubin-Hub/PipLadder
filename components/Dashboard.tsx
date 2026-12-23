@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fxStore, useFx } from "@/lib/client/store";
 import { formatPrice } from "@/lib/engine/pips";
+import { NewsLine } from "./NewsNotice";
 import { PriceChart } from "./PriceChart";
 import { SignalCard } from "./SignalCard";
 import { SignalRow } from "./SignalList";
@@ -21,6 +22,7 @@ export function Dashboard() {
   const pairs = useFx((s) => s.pairs);
   const signals = useFx((s) => s.signals);
   const clock = useFx((s) => s.status?.clock ?? 0);
+  const demo = useFx((s) => s.status?.source === "demo");
   const [pair, setPair] = useState<string | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [scope, setScope] = useState<"all" | "pair">("all");
@@ -99,6 +101,8 @@ export function Dashboard() {
     <div className="flex flex-1 flex-col">
       <p className="sr-only" role="status" aria-live="polite">{announcement}</p>
       <StatusBar />
+      {/* Real news says nothing about simulated prices. */}
+      {selectedPair && !demo && <NewsLine pair={selectedPair} />}
       <Watchlist selected={selectedPair ?? ""} onSelect={(p) => { setPair(p); setFocusId(null); }} />
 
       <div className="grid grid-cols-1 gap-4 px-3 sm:px-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(340px,1fr)]">

@@ -1,4 +1,5 @@
 import { atr } from "./indicators";
+import { pausedBy, type NewsEvent } from "./news";
 import { applyRisk, type Levels } from "./risk";
 import type { Settings } from "./schema";
 import { STRATEGIES } from "./strategies";
@@ -11,8 +12,9 @@ export type EvalResult =
 /**
  * Pure: run the active strategy + risk layer on CLOSED candles.
  * Same code path for live engine, replay and backtest.
+ * `news`: scheduled events, used only when the news pause is on in the settings.
  */
-export function evaluate(pair: string, candles: Candle[], settings: Settings, tf: Timeframe = settings.timeframe): EvalResult {
+export function evaluate(pair: string, candles: Candle[], settings: Settings, tf: Timeframe = settings.timeframe, news: NewsEvent[] = []): EvalResult {
   const strat = STRATEGIES[settings.strategy];
   const params = strat.params.parse(settings.params[settings.strategy] ?? {});
   const need = Math.max(strat.warmup(params), settings.risk.atrPeriod + 1);
@@ -23,14 +25,16 @@ export function evaluate(pair: string, candles: Candle[], settings: Settings, tf
   if (!raw) return { kind: "none", reason: "no setup" };
 
   const bar = candles[candles.length - 1];
+  const closeTime = bar.time + TF_SECONDS[tf];
   const res = applyRisk(raw, {
     pair,
     candles,
     atr: atrSeries[atrSeries.length - 1],
-    closeTime: bar.time + TF_SECONDS[tf],
+    closeTime,
     risk: settings.risk,
     sessions: settings.sessions,
     blockWeekend: settings.blockWeekend,
+    news: pausedBy(pair, closeTime, news, settings.news),
   });
   if (!res.ok) return { kind: "none", reason: `rejected: ${res.reason}` };
 

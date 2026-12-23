@@ -15,6 +15,8 @@
  *          --break=on|off --breakbars=12 --breakswing=2 --body=1   (wait for a structure break after the sweep)
  *          --sessionlevels=on|off --confirm=on|off   (confirm: 15-minute rejection before entry; tests only the
  *          months with cached 15min candles, for both rows)
+ *   News: --news=on --newsbefore=30 --newsafter=60   (pause new signals around high-impact news; tests only the
+ *          months with past news dates from `npm run news:history`, and compares with the same settings without the pause)
  *
  * It also counts any published signal whose levels break the rules (stop or target on the
  * wrong side, reward:risk below the minimum); that number should always be 0.
@@ -24,6 +26,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { coveredByConfirm, replayConfirm } from "../lib/engine/confirm";
 import { evaluate } from "../lib/engine/evaluate";
+import { eventsFor, type NewsEvent } from "../lib/engine/news";
 import { instrument, toPips } from "../lib/engine/pips";
 import { checkInvariants } from "../lib/engine/risk";
 import { applyPreset, PRESETS, presetById } from "../lib/engine/presets";
@@ -45,7 +48,7 @@ const args = new Map(
 );
 const KNOWN = ["preset", "tf", "pairs", "sessions", "weekend", "atr", "buffer", "rr1", "rr2", "minrr", "spread", "expire",
   "swing",
-  "pd", "pw", "asia", "eq", "swings", "reclaim", "breach", "trend", "biasfast", "biasslow", "fiblimit", "limitexp", "break", "breakbars", "breakswing", "body", "sessionlevels", "confirm"];
+  "pd", "pw", "asia", "eq", "swings", "reclaim", "breach", "trend", "biasfast", "biasslow", "fiblimit", "limitexp", "break", "breakbars", "breakswing", "body", "sessionlevels", "confirm", "news", "newsbefore", "newsafter"];
 const unknown = [...args.keys()].filter((k) => !KNOWN.includes(k));
 if (unknown.length) fail(`Unknown option: --${unknown.join(", --")}. See the top of scripts/backtest-settings.ts.`);
 
@@ -103,6 +106,9 @@ function buildSettings(): Settings {
   set(ls, "minDisplacementAtr", num("body"));
   if (args.has("sessionlevels")) ls.useSessions = args.get("sessionlevels") !== "off";
   if (args.has("confirm")) ls.useConfirm15m = args.get("confirm") !== "off";
+  if (args.has("news")) s.news.pause = args.get("news") !== "off";
+  set(s.news, "before", num("newsbefore"));
+  set(s.news, "after", num("newsafter"));
   // Same validation as the Settings page: out-of-range values are refused, not clamped.
   const parsed = SettingsSchema.safeParse(s);
   if (!parsed.success) fail("Invalid settings:\n" + parsed.error.issues.map((i) => `  ${i.path.join(".")}: ${i.message}`).join("\n"));
@@ -117,24 +123,33 @@ function history(pair: string, tf: Timeframe): Candle[] {
   return JSON.parse(fs.readFileSync(file, "utf8"));
 }
 
+function pastNews(): NewsEvent[] {
+  const file = path.join(process.cwd(), "data", "news", "events.json");
+  if (!fs.existsSync(file)) fail("No past news dates. Run `npm run news:history` once to download them.");
+  return JSON.parse(fs.readFileSync(file, "utf8"));
+}
+
 // ---------- simulation (same loop as the live engine: track first, then evaluate) ----------
-interface Trade { time: number; pair: string; r: number; net: number }
-interface Run { trades: Trade[]; published: number; invalid: number }
+interface Trade { time: number; pair: string; r: number; net: number; /** High-impact news between the entry and the close. */ news: boolean }
+interface Run { trades: Trade[]; published: number; invalid: number; /** Signals held back by the news pause. */ paused: number }
 
 /** `quarters`: 15-minute candles by open time, for signals that wait for confirmation. */
-function simulate(settings: Settings, data: Map<string, Candle[]>, quarters: Map<string, Map<number, Candle>>, from: number): Run {
+function simulate(settings: Settings, data: Map<string, Candle[]>, quarters: Map<string, Map<number, Candle>>, from: number, to: number, news: NewsEvent[]): Run {
   const tf = settings.timeframe;
   const tfSec = TF_SECONDS[tf];
   const trades: Trade[] = [];
   let published = 0;
   let invalid = 0;
+  let paused = 0;
   for (const pair of settings.pairs) {
     const candles = data.get(pair)!;
     const spread = instrument(pair).typicalSpreadPips;
+    const mine = eventsFor(pair, news, 0, Infinity);
     let active: Signal[] = [];
     for (let i = 300; i < candles.length; i++) {
       const bar = candles[i];
       if (bar.time < from) continue;
+      if (bar.time > to) break;
       const small: Candle[] = [];
       for (let t = bar.time; t < bar.time + tfSec; t += 900) {
         const q = quarters.get(pair)?.get(t);
@@ -145,11 +160,12 @@ function simulate(settings: Settings, data: Map<string, Candle[]>, quarters: Map
         const cur = !s.active || coveredByConfirm(s, bar.time) ? s : updateSignal(s, { high: bar.high, low: bar.low, close: bar.close, time: bar.time + tfSec, start: bar.time, isBarClose: true }, settings.risk.expiryBars) ?? s;
         if (!cur.active && cur.status !== "cancelled") {
           const r = cur.result_r ?? 0;
-          trades.push({ time: cur.bar_time, pair, r, net: r - spread / toPips(pair, Math.abs(cur.entry - cur.stop_loss)) });
+          trades.push({ time: cur.bar_time, pair, r, net: r - spread / toPips(pair, Math.abs(cur.entry - cur.stop_loss)), news: duringNews(cur, mine) });
         }
         return cur.active ? [cur] : [];
       });
-      const res = evaluate(pair, candles.slice(Math.max(0, i - 500), i + 1), settings, tf);
+      const res = evaluate(pair, candles.slice(Math.max(0, i - 500), i + 1), settings, tf, mine);
+      if (res.kind === "none" && res.reason.startsWith("rejected: news")) paused++;
       if (res.kind !== "signal") continue;
       published++;
       if (checkInvariants(res.levels)) invalid++;
@@ -170,7 +186,13 @@ function simulate(settings: Settings, data: Map<string, Candle[]>, quarters: Map
       });
     }
   }
-  return { trades, published, invalid };
+  return { trades, published, invalid, paused };
+}
+
+function duringNews(s: Signal, news: NewsEvent[]): boolean {
+  const start = Date.parse(s.filled_at ?? s.created_at) / 1000;
+  const end = Date.parse(s.closed_at ?? s.created_at) / 1000;
+  return news.some((e) => e.time >= start && e.time <= end);
 }
 
 // ---------- report ----------
@@ -218,7 +240,9 @@ function main() {
   // The defaults, on the same strategy, timeframe and pairs, so only the parameters differ. Daily
   // candles close at 00:00 UTC, outside the default London/New York hours, so for 1day the
   // defaults also take your hours and weekend rule (otherwise they could never trade).
-  const base: Settings = {
+  // With the news pause on, the question is what the pause changes: compare with it switched off.
+  const pausing = mine.news.pause;
+  const base: Settings = pausing ? { ...mine, news: { ...mine.news, pause: false } } : {
     ...structuredClone(DEFAULT_SETTINGS),
     strategy: mine.strategy,
     timeframe: mine.timeframe,
@@ -233,7 +257,8 @@ function main() {
   const quarters = new Map(confirms ? mine.pairs.map((p) => [p, new Map(history(p, "15min").map((c) => [c.time, c]))] as const) : []);
   // With confirmation, only the months that have 15-minute candles for every pair can be tested.
   const from = Math.max(Math.min(...spans.map((c) => c[300].time)), ...[...quarters.values()].map((q) => q.keys().next().value ?? Infinity));
-  const to = Math.max(...spans.map((c) => c.at(-1)!.time));
+  const news = pausing ? pastNews() : [];
+  const to = Math.min(Math.max(...spans.map((c) => c.at(-1)!.time)), news.at(-1)?.time ?? Infinity);
   const split = Math.floor((from + to) / 2);
   const day = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);
 
@@ -242,21 +267,31 @@ function main() {
   const diff = changes(mine);
   console.log(diff.length ? `Your changes from the default parameters:\n  ${diff.join("\n  ")}` : "No changes from the default parameters.");
 
-  const runs = [["Defaults", simulate(base, data, quarters, from)], ["Your settings", simulate(mine, data, quarters, from)]] as const;
+  const runs = [
+    [pausing ? "Without pause" : "Defaults", simulate(base, data, quarters, from, to, news)],
+    [pausing ? "With pause" : "Your settings", simulate(mine, data, quarters, from, to, news)],
+  ] as const;
   console.log("\n               trades  win  avg R/trade  total R  max drawdown  profit factor  1st half  2nd half  bad signals");
   for (const [label, run] of runs) {
     const s = summary(run, split);
     const f = (x: unknown, w: number) => String(x ?? "-").padStart(w);
     console.log(`${label.padEnd(14)} ${f(s.trades, 6)} ${pct(s.win).padStart(4)} ${f(s.net, 12)} ${f(s.total, 8)} ${f(s.maxDD, 13)} ${f(s.pf, 14)} ${f(s.h1, 9)} ${f(s.h2, 9)} ${f(`${run.invalid}/${run.published}`, 12)}`);
   }
+  if (pausing) {
+    const withPause = runs[1][1];
+    console.log(`\nHeld back by the pause: ${withPause.paused} signals (${mine.news.before} min before to ${mine.news.after} min after high-impact news).`);
+    // Only the count: their average result would mislead, because winners stay open longer and so meet more news.
+    console.log(`The pause only holds back new signals: with it on, ${withPause.trades.filter((t) => t.news).length} of ${withPause.trades.length} trades were still open during high-impact news.`);
+  }
   console.log("\nPer pair, average R per trade:");
   for (const pair of mine.pairs) {
     const [d, m] = runs.map(([, run]) => avg(run.trades.filter((t) => t.pair === pair).map((t) => t.net)));
-    console.log(`  ${pair.padEnd(8)} defaults ${String(d ?? "-").padStart(6)}   yours ${String(m ?? "-").padStart(6)}`);
+    console.log(`  ${pair.padEnd(8)} ${pausing ? "without" : "defaults"} ${String(d ?? "-").padStart(6)}   ${pausing ? "with" : "yours"} ${String(m ?? "-").padStart(6)}`);
   }
   console.log(
     `\nR = multiples of the risk per trade, after an estimated spread (${mine.pairs.map((p) => `${p} ${instrument(p).typicalSpreadPips}p`).join(", ")}).` +
       "\nMarket entries at the signal bar's close; limit orders wait at their published level. Half closes at TP1, the rest runs to TP2 or back to entry. Signals still open at the end are left out. Slippage and commission are not included." +
+      (pausing ? "\nStops can fill at worse prices right after news, which this test does not show." : "") +
       "\nA result that holds in only one half, or that comes from trying many settings on the same data, is likely to be luck." +
       "\nFor analysis and education only; not financial advice.",
   );

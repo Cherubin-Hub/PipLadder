@@ -10,6 +10,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "history": "tsx scripts/download-history.ts",
+    "news:history": "tsx scripts/download-news.ts",
+    "news:study": "tsx scripts/news-study.ts",
     "backtest:settings": "tsx scripts/backtest-settings.ts",
     "db:migrate": "tsx scripts/db-migrate.ts",
     "scan": "tsx --conditions=react-server scripts/scan.ts"
