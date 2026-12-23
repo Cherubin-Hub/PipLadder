@@ -163,18 +163,19 @@ export function NewsSkeleton() {
   return (
     <div aria-busy="true">
       <p role="status" className="sr-only">Loading news…</p>
-      <div className="mt-5 grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(320px,1fr)]">
-        <CardSkeleton rows={6} />
-        <div className="order-first flex flex-col gap-4 lg:order-none">
-          <div className="rounded-xl border border-rule bg-panel p-4 sm:p-5">
-            <Skeleton className="h-3.5 w-40" />
-            <Skeleton className="mt-3 h-6 w-56 max-w-full" />
-            <Skeleton className="mt-2.5 h-3.5 w-36" />
-            <Skeleton className="mt-4 h-3 w-full" />
-            <Skeleton className="mt-2 h-3 w-4/5" />
+      <div className="mt-5 rounded-xl border border-rule bg-panel p-4 sm:p-5">
+        <Skeleton className="h-3.5 w-28" />
+        <Skeleton className="mt-3 h-6 w-56 max-w-full" />
+        <Skeleton className="mt-2.5 h-3.5 w-72 max-w-full" />
+      </div>
+      <div className="mt-4 grid grid-cols-1 items-start gap-4 md:grid-cols-[300px_minmax(0,1fr)] lg:grid-cols-[340px_minmax(0,1fr)]">
+        <div className="rounded-xl border border-rule bg-panel p-4 sm:p-5">
+          <Skeleton className="h-5 w-36" />
+          <div className="mt-4 grid grid-cols-7 gap-1">
+            {Array.from({ length: 35 }, (_, i) => <Skeleton key={i} className="h-9" />)}
           </div>
-          <CardSkeleton rows={3} />
         </div>
+        <CardSkeleton rows={5} />
       </div>
     </div>
   );

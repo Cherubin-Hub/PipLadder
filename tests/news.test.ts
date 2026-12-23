@@ -47,7 +47,7 @@ describe("calendar feed", () => {
   it("replaces the week it covers, keeps recent past events and drops old ones", () => {
     const now = at("2026-12-14T12:00:00Z");
     const lastWeek = event(at("2026-12-09T19:00:00Z"), { title: "Last week" });
-    const ancient = event(at("2026-11-20T13:30:00Z"), { title: "Ancient" });
+    const ancient = event(at("2026-10-01T13:30:00Z"), { title: "Ancient" });
     const moved = event(at("2026-12-15T13:30:00Z"), { title: "Moved" });
     const fresh = [event(at("2026-12-14T09:00:00Z"), { title: "Monday" }), event(at("2026-12-16T13:30:00Z"), { title: "Moved" })];
     expect(mergeCalendar([ancient, lastWeek, moved], fresh, now).map((e) => e.title)).toEqual(["Last week", "Monday", "Moved"]);
@@ -169,7 +169,7 @@ describe("price reaction", () => {
   });
 
   it("forgets reactions with their events", () => {
-    const r = { [reactionKey("EUR/USD", t)]: null, [reactionKey("EUR/USD", t - 20 * 86400)]: null };
+    const r = { [reactionKey("EUR/USD", t)]: null, [reactionKey("EUR/USD", t - 70 * 86400)]: null };
     expect(Object.keys(pruneReactions(r, t))).toEqual([reactionKey("EUR/USD", t)]);
   });
 });

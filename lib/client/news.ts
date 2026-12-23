@@ -12,6 +12,8 @@ interface NewsState {
 }
 
 const RELOAD_MS = 10 * 60_000;
+/** While a result that just came out is still missing. */
+const RELOAD_SOON_MS = 60_000;
 const TICK_MS = 30_000;
 
 let state: NewsState = { data: null, error: null, now: 0 };
@@ -43,7 +45,7 @@ export async function reloadNews() {
 }
 
 function tick() {
-  if (Date.now() - loadedAt >= RELOAD_MS) void reloadNews();
+  if (Date.now() - loadedAt >= (state.data?.resultsDue ? RELOAD_SOON_MS : RELOAD_MS)) void reloadNews();
   else set({});
 }
 
@@ -79,4 +81,17 @@ export function whenText(time: number, now: number): string {
 
 export const clockText = (time: number) => new Date(time * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 export const dayText = (time: number) => new Date(time * 1000).toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
+/** Local day as "2027-01-08", so days can be compared and sorted. */
+export const dayKey = (time: number) => {
+  const d = new Date(time * 1000);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+/** "Friday, January 8" for a day key. */
+export const keyText = (key: string) => dayText(new Date(`${key}T12:00:00`).getTime() / 1000);
+/** The local week around `now`, Sunday to Saturday, as day keys. */
+export const weekOf = (now: number) => {
+  const d = new Date(now * 1000);
+  const shift = (n: number) => dayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() - d.getDay() + n, 12).getTime() / 1000);
+  return { from: shift(0), to: shift(6) };
+};
 export const shortTime = (time: number) => new Date(time * 1000).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" });

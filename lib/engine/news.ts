@@ -20,6 +20,10 @@ export const NewsEventSchema = z.object({
   /** As published, e.g. "0.3%" or "215K". Empty when there is none. */
   forecast: z.string(),
   previous: z.string(),
+  /** The result, once it is published. Not in the calendar feed: see newsResults.ts. */
+  actual: z.string().optional(),
+  /** From the yearly schedule (newsDates.ts), not from this week's feed. */
+  planned: z.boolean().optional(),
 });
 export type NewsEvent = z.infer<typeof NewsEventSchema>;
 
@@ -50,8 +54,8 @@ export function parseCalendar(raw: unknown): NewsEvent[] {
   return events.sort((a, b) => a.time - b.time);
 }
 
-/** Past events are kept this long, for the price reactions on the News page. */
-const KEEP_SECONDS = 14 * 86400;
+/** Past events, results and price reactions are kept this long, enough for last month in the calendar. */
+export const KEEP_SECONDS = 62 * 86400;
 
 /**
  * The feed covers one week and events in it can move or be dropped, so a new file replaces

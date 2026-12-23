@@ -10,7 +10,7 @@ import { DemoFeed } from "../market/demo";
 import type { Feed } from "../market/feed";
 import { TwelveDataFeed } from "../market/twelvedata";
 import { getSettings, listSignals, saveSettings, upsertSignal } from "./db";
-import { measureReactions, newsForEngine, refreshNews } from "./news";
+import { measureReactions, newsForEngine, refreshNews, refreshResults } from "./news";
 import { buildSignal, computeOverlays, type Overlays } from "./signals";
 
 export type { Overlays } from "./signals";
@@ -228,6 +228,7 @@ class Engine {
     if (this.feed !== feed) return; // restarted meanwhile
     this.news = events;
     if (problem) this.setStatus("warn", `${problem}.`);
+    void refreshResults();
     void measureReactions(feed, this.settings.pairs);
   }
 

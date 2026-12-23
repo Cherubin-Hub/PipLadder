@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { eventsFor, newsNear, type Impact, type NewsEvent } from "@/lib/engine/news";
+import { plainTitle } from "@/lib/engine/newsGuide";
 import type { Signal } from "@/lib/engine/schema";
 import { shortTime, useNews, whenText } from "@/lib/client/news";
 
@@ -17,7 +18,7 @@ export function ImpactBars({ impact, className = "" }: { impact: Impact; classNa
   );
 }
 
-const nameOf = (e: NewsEvent) => `${e.currency} ${e.title}`;
+const nameOf = (e: NewsEvent) => `${e.currency} ${plainTitle(e.title)}`;
 
 /** One line on the dashboard: the next high-impact event for the selected pair. */
 export function NewsLine({ pair }: { pair: string }) {

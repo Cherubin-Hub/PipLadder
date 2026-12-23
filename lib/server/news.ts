@@ -1,8 +1,10 @@
 import "server-only";
 import {
-  calendarEnd, mergeCalendar, NewsEventSchema, parseCalendar, parseRss, pruneReactions, reaction, reactionJobs, reactionKey,
+  calendarEnd, KEEP_SECONDS, mergeCalendar, NewsEventSchema, parseCalendar, parseRss, pruneReactions, reaction, reactionJobs, reactionKey,
   type Headline, type NewsEvent, type Reactions,
 } from "../engine/news";
+import { withPlanned } from "../engine/newsDates";
+import { parseSeries, resultJobs, resultKey, resultOf, resultsDue, type Point, type Provider } from "../engine/newsResults";
 import type { Settings } from "../engine/schema";
 import { isWeekend } from "../engine/sessions";
 import type { Feed } from "../market/feed";
@@ -30,6 +32,11 @@ const CALENDAR = "news:calendar";
 const BANKS = "news:headlines";
 const TRIED = "news:tried";
 const REACTIONS = "news:reactions";
+const RESULTS = "news:results";
+/** Statistics read per run, one after another. The rest follow in the next run. */
+const SERIES_PER_RUN = 7;
+/** FRED asks automated readers to leave a second between requests. */
+const SERIES_GAP_MS = 1000;
 
 interface StoredCalendar {
   events: NewsEvent[];
@@ -39,6 +46,13 @@ interface StoredCalendar {
 }
 interface StoredHeadlines { items: Headline[]; fetchedAt: number }
 interface Tried { at: number; calendarError: string | null; headlinesError: string | null }
+
+interface StoredResults {
+  /** By `resultKey`. */
+  values: Record<string, string>;
+  /** When each series was last asked for. */
+  tried: Record<string, number>;
+}
 
 const nowSec = () => Math.floor(Date.now() / 1000);
 
@@ -156,21 +170,79 @@ export async function measureReactions(feed: Pick<Feed, "kind" | "confirmBars">,
   return credits;
 }
 
+const DATE = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
+/** Official statistics, free and without a key. `from`: unix sec. */
+function seriesUrl(provider: Provider, id: string, from: number): string {
+  const d = new Date(from * 1000);
+  if (provider === "fred") return `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}&cosd=${d.toISOString().slice(0, 10)}`;
+  if (provider === "ons") return `https://www.ons.gov.uk/economy/inflationandpriceindices/timeseries/${id}/mm23/data`;
+  return `https://www.bankofengland.co.uk/boeapps/database/_iadb-fromshowcolumns.asp?csv.x=yes&Datefrom=${DATE.format(d).replace(/ /g, "/")}&Dateto=now&SeriesCodes=${id}&CSVF=TN&UsingCodes=Y&VPD=Y&VFD=N`;
+}
+
+async function readSeries(provider: Provider, id: string, now: number): Promise<Point[]> {
+  // 14 months: enough for a change over 12 months.
+  return parseSeries(provider, await get(seriesUrl(provider, id, now - 430 * 86400)));
+}
+
+/** Look up the results of events that have come out. Asks only for what is missing. Never throws. */
+export async function refreshResults(): Promise<void> {
+  try {
+    const db = await store();
+    const now = nowSec();
+    const load = async () => {
+      const stored = (await db.getState<StoredResults>(RESULTS)) ?? { values: {}, tried: {} };
+      const cal = await db.getState<StoredCalendar>(CALENDAR);
+      return { stored, jobs: resultJobs(cal?.events ?? [], stored.values, stored.tried, now).slice(0, SERIES_PER_RUN) };
+    };
+    if (!(await load()).jobs.length || !(await db.acquireLease("news-results", 120))) return;
+    try {
+      const { stored, jobs } = await load(); // again, now that no other run is writing
+      const down = new Set<Provider>();
+      for (const [i, job] of jobs.entries()) {
+        if (down.has(job.provider)) continue;
+        if (i > 0) await new Promise((r) => setTimeout(r, SERIES_GAP_MS));
+        stored.tried[job.id] = now;
+        try {
+          const points = await readSeries(job.provider, job.id, now);
+          for (const e of job.events) {
+            const value = resultOf(e, points);
+            if (value !== null) stored.values[resultKey(e)] = value;
+          }
+        } catch (e) {
+          down.add(job.provider); // don't wait for the same site again in this run
+          console.warn(`[news] result ${job.provider}:${job.id} failed: ${why(e)}`);
+        }
+      }
+      stored.values = Object.fromEntries(Object.entries(stored.values).filter(([k]) => Number(k.split("|").at(-1)) > now - KEEP_SECONDS));
+      await db.setState(RESULTS, stored);
+    } finally {
+      await db.releaseLease("news-results");
+    }
+  } catch (e) {
+    console.warn(`[news] results failed: ${(e as Error).message}`);
+  }
+}
+
 /** Everything the News page, the dashboard line and the signal card need. */
 export async function newsSnapshot() {
   await refreshNews();
   const db = await store();
-  const [cal, banks, tried, reactions, settings] = await Promise.all([
+  const [cal, banks, tried, reactions, results, settings] = await Promise.all([
     db.getState<StoredCalendar>(CALENDAR),
     db.getState<StoredHeadlines>(BANKS),
     db.getState<Tried>(TRIED),
     db.getState<Reactions>(REACTIONS),
+    db.getState<StoredResults>(RESULTS),
     db.getSettings(),
   ]);
   const now = nowSec();
+  const events = NewsEventSchema.array().catch([]).parse(cal?.events ?? []);
+  const values = results?.values ?? {};
   return {
     now,
-    events: NewsEventSchema.array().catch([]).parse(cal?.events ?? []),
+    events: withPlanned(events.map((e) => ({ ...e, actual: values[resultKey(e)] })), Math.max(cal?.until ?? 0, now)),
+    /** A result that just came out is still missing: load again soon. */
+    resultsDue: resultsDue(events, values, now),
     /** False when there is no calendar for the current week. */
     current: !!cal && now < cal.until,
     fetchedAt: cal?.fetchedAt ?? null,

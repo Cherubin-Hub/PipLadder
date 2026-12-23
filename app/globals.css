@@ -15,6 +15,8 @@
   --color-long: #34d399;
   --color-short: #fb7185;
   --color-entry: #fbbf24;
+  /* Big news only. Stronger than `short`, so it does not read as a sell. */
+  --color-impact: #ef4444;
 
   /* Controls get sm/md, list items lg, cards xl. */
   --radius-sm: 6px;

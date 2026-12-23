@@ -8,7 +8,7 @@ import { computeStats, updateSignal } from "../engine/tracker";
 import { TF_SECONDS, type Candle } from "../engine/types";
 import { TwelveDataFeed } from "../market/twelvedata";
 import { store } from "./db";
-import { measureReactions, newsForEngine, refreshNews } from "./news";
+import { measureReactions, newsForEngine, refreshNews, refreshResults } from "./news";
 import { buildSignal, computeOverlays } from "./signals";
 
 /**
@@ -107,6 +107,7 @@ async function confirmPair(feed: TwelveDataFeed, pair: string, active: Signal[],
 async function confirmOnly(db: Db, now: number): Promise<ScanReport> {
   const settings = await db.getSettings();
   const report = await confirmEntries(db, now, settings);
+  await refreshResults(); // official statistics, no credits
   // Here and not in the full scan, which needs the plan's credits per minute for its own candles.
   const key = process.env.TWELVEDATA_API_KEY?.trim();
   if (!key || isWeekend(now)) return report;

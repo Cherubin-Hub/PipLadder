@@ -1,4 +1,5 @@
 import type { NewsEvent } from "./news";
+import { surprise } from "./newsResults";
 
 // Plain-English background for the News page: what each kind of release is, what a surprise in it
 // usually does, and how far price moved in our own price history.
@@ -27,6 +28,27 @@ const KINDS: { match: RegExp; what: string; lean: Lean; effect?: string }[] = [
   { match: /durable goods|industrial production|factory orders|home sales|housing|building permits/i, what: "Activity in one part of the economy, such as factories or housing.", lean: "up" },
 ];
 
+/** Plain names for the releases people ask about most. Others keep the calendar's name. */
+const PLAIN: Record<string, string> = {
+  "Non-Farm Employment Change": "Jobs report (NFP)",
+  "ADP Non-Farm Employment Change": "Private jobs (ADP)",
+  "JOLTS Job Openings": "Job openings (JOLTS)",
+  "CPI m/m": "Inflation (CPI), monthly",
+  "CPI y/y": "Inflation (CPI), yearly",
+  "Core CPI m/m": "Core inflation (CPI), monthly",
+  "Core CPI y/y": "Core inflation (CPI), yearly",
+  "PCE Price Index m/m": "Inflation (PCE), monthly",
+  "Core PCE Price Index m/m": "Core inflation (PCE), monthly",
+  "Federal Funds Rate": "Fed interest rate",
+  "FOMC Statement": "Fed statement",
+  "FOMC Press Conference": "Fed press conference",
+  "FOMC Meeting Minutes": "Fed meeting minutes",
+  "Main Refinancing Rate": "ECB interest rate",
+  "Official Bank Rate": "Bank of England interest rate",
+  "BOJ Policy Rate": "Bank of Japan interest rate",
+};
+export const plainTitle = (title: string) => PLAIN[title] ?? title;
+
 /** What an event is and what it usually does. "Usually" is the strongest claim here: the reaction can go either way. */
 export function explainEvent(e: Pick<NewsEvent, "title" | "currency" | "impact">): { what: string; effect: string } {
   const kind = e.impact === "holiday" ? KINDS[0] : KINDS.find((k) => k.match.test(e.title));
@@ -38,6 +60,18 @@ export function explainEvent(e: Pick<NewsEvent, "title" | "currency" | "impact">
     what: kind.what,
     effect: `A higher number than forecast usually ${verb} the ${name}${e.currency === "USD" ? ` and ${gold} gold` : ""}; a lower one usually does the opposite. In line with the forecast, often little happens.`,
   };
+}
+
+/** One sentence on a published result: how it compares with the forecast, and what that usually means. */
+export function explainResult(e: NewsEvent): string | null {
+  const s = surprise(e);
+  if (!s) return null;
+  if (s === "same") return "As forecast, so often little happens.";
+  const lean = KINDS.find((k) => k.match.test(e.title))?.lean;
+  const text = `${s === "higher" ? "Higher" : "Lower"} than forecast.`;
+  if (!lean) return text;
+  const up = (s === "higher") === (lean === "up");
+  return `${text} That usually ${up ? "lifts" : "weakens"} the ${CURRENCY_NAME[e.currency] ?? e.currency}${e.currency === "USD" ? ` and ${up ? "weighs on" : "helps"} gold` : ""}, but price can go either way.`;
 }
 
 /**
