@@ -61,6 +61,7 @@ class FxStore {
   private retry: ReturnType<typeof setTimeout> | null = null;
   private failures = 0;
   private lastError = "";
+  private refreshNo = 0;
   private onFocus = () => void this.refresh();
   private pendingPrices = new Map<string, number>();
   private priceFlush: ReturnType<typeof setTimeout> | null = null;
@@ -143,7 +144,9 @@ class FxStore {
   /** Hosted mode: reload the snapshot (every minute, on focus, and after "Scan now"). */
   async refresh() {
     if (this.state.mode !== "hosted") return;
+    const no = ++this.refreshNo;
     const snap = await this.fetchSnapshot();
+    if (no !== this.refreshNo) return; // a newer refresh started meanwhile; don't put older prices back
     if (!snap) return this.set({ connected: false });
     this.applySnapshot(snap, true);
     this.set({ connected: true });
@@ -227,8 +230,9 @@ class FxStore {
    * pulse, and charts only reload (resetting zoom) when the candles actually changed.
    */
   private applySnapshot(s: Snapshot, refresh = false) {
+    // The whole newest candles, so a new high or low also redraws when the price is unchanged.
     const sig = (m: Map<string, { candles: Candle[]; forming: Candle | null }>) =>
-      [...m].map(([k, d]) => `${k}:${d.candles.at(-1)?.time}:${d.forming?.time}:${d.forming?.close}`).join("|");
+      JSON.stringify([...m].map(([k, d]) => [k, d.candles.at(-1), d.forming]));
     const before = sig(this.chartData);
     this.chartData.clear();
     for (const p of s.pairs) this.chartData.set(p.pair, { candles: [...p.candles], forming: p.forming, overlays: p.overlays });

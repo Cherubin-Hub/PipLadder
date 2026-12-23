@@ -14,15 +14,17 @@ export function StatusBar() {
 
   async function scanNow() {
     setScanning(true);
-    setScanNote(null);
+    setScanNote("Can take a minute or more.");
     try {
       const r = await fetch("/api/scan", { method: "POST" });
-      const j = (await r.json()) as { message?: string; error?: string };
-      setScanNote(j.message ?? j.error ?? `HTTP ${r.status}`);
-      await fxStore.refresh();
-    } catch (e) {
-      setScanNote((e as Error).message);
+      // A timeout answers with an HTML page, not JSON.
+      const j = (await r.json().catch(() => null)) as { message?: string; error?: string } | null;
+      setScanNote(j?.message ?? j?.error ?? `The scan did not finish (HTTP ${r.status}). Showing the latest saved prices.`);
+    } catch {
+      setScanNote("Could not reach the server. Check your connection.");
     } finally {
+      // Also after a failure: some pairs may have been updated before it stopped.
+      await fxStore.refresh();
       setScanning(false);
     }
   }
