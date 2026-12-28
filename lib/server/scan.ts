@@ -4,8 +4,8 @@ import { confirmFrom, CONFIRM_SECONDS, coveredByConfirm, needsConfirmBars, repla
 import { evaluate } from "../engine/evaluate";
 import type { Settings, Signal } from "../engine/schema";
 import { isWeekend } from "../engine/sessions";
-import { computeStats, updateSignal } from "../engine/tracker";
-import { TF_SECONDS, type Candle } from "../engine/types";
+import { afterTrigger, computeStats, updateSignal } from "../engine/tracker";
+import { TF_SECONDS, TIMEFRAMES, type Candle } from "../engine/types";
 import { TwelveDataFeed } from "../market/twelvedata";
 import { store } from "./db";
 import { measureReactions, newsForEngine, refreshNews, refreshResults } from "./news";
@@ -180,16 +180,16 @@ async function scanOnce(db: Db, now: number): Promise<ScanStatus> {
       if (!closed.length) throw new Error("no candles returned");
       await db.saveCandles(pair, tf, closed.slice(-HISTORY));
 
-      const cursor = await db.getState<number>(cursorKey(pair, tf));
+      const done = await scannedUntil(db, pair);
       // First run for this pair: start from the latest closed candle, without backfilling signals.
-      const fresh = cursor === null ? closed.slice(-1) : closed.filter((c) => c.time > cursor).slice(-MAX_CATCH_UP);
+      const fresh = done === null ? closed.slice(-1) : closed.filter((c) => c.time >= done).slice(-MAX_CATCH_UP);
       let lastEval: PairState["lastEval"] = (await db.getState<PairState>(pairKey(pair)))?.lastEval ?? null;
 
       for (const bar of fresh) {
         const idx = closed.indexOf(bar);
         const range = { high: bar.high, low: bar.low, close: bar.close, time: bar.time + tfSec, start: bar.time, isBarClose: true };
         // 1) Track open signals (never against their own trigger candle).
-        for (const sig of active.filter((a) => a.pair === pair && bar.time > a.bar_time && !coveredByConfirm(a, bar.time))) {
+        for (const sig of active.filter((a) => a.pair === pair && afterTrigger(a, bar.time) && !coveredByConfirm(a, bar.time))) {
           const next = updateSignal(sig, range, settings.risk.expiryBars);
           if (!next) continue;
           await save(next);
@@ -238,6 +238,22 @@ async function scanOnce(db: Db, now: number): Promise<ScanStatus> {
   if (lateChecks.length) parts.push(`15-minute check failed: ${lateChecks.join("; ")}`);
   if (news.problem) parts.push(news.problem);
   return { at: now, ok: ok && failures.length === 0 && lateChecks.length === 0, message: parts.join(", "), newSignals: created.length, updatedSignals: updated, credits };
+}
+
+/**
+ * When the last candle processed for this pair closed (unix sec), on any timeframe. After the
+ * timeframe changes, the scan goes on from there instead of from that timeframe's own old cursor,
+ * which would replay candles that open signals were already checked against.
+ */
+async function scannedUntil(db: Db, pair: string): Promise<number | null> {
+  const ends = await Promise.all(
+    TIMEFRAMES.map(async (tf) => {
+      const open = await db.getState<number>(cursorKey(pair, tf));
+      return open === null ? null : open + TF_SECONDS[tf];
+    }),
+  );
+  const known = ends.filter((x) => x !== null);
+  return known.length ? Math.max(...known) : null;
 }
 
 /** Resolves to null if the promise has not settled within ms. */

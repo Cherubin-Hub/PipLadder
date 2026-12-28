@@ -1,6 +1,6 @@
 # Pip Ladder: forex signal reader
 
-A local Next.js app that watches forex pairs and produces **Entry, Stop Loss and Take Profit** signals from fixed, testable rules. You pick a setup on the Setups page. An AI model (Claude or Gemini, your choice) writes a short explanation for each signal, but the numbers always come from code.
+A local Next.js app that watches forex pairs and produces **Entry, Stop Loss and Take Profit** signals from fixed, testable rules. The tested setup is on the Setups page, and you can fine-tune it in Settings. An AI model (Claude or Gemini, your choice) writes a short explanation for each signal, but the numbers always come from code.
 
 > Signals are for analysis and education. They are not financial advice, and the app never places trades.
 
@@ -28,8 +28,7 @@ Restart `npm run dev` after editing `.env.local`.
 ## How a signal is made
 
 1. **Bar closes.** Strategies only look at closed candles, so signals never repaint.
-2. **Setup**, chosen on the Setups page. Both trade liquidity sweeps: price pokes past a level where stops collect, then closes back inside.
-   - *Daily high/low sweep* (default, 4h): a sweep of the previous day's high or low with the daily trend, then a limit order at 50% of that candle.
+2. **Setup**, from the Setups page. It trades liquidity sweeps: price pokes past a level where stops collect, then closes back inside.
    - *1h Liquidity sweep*: a sweep with the 4h trend and a structure break, then a 15-minute rejection at the 50% pullback.
 3. **Risk layer** (shared): the stop goes beyond the structure level by an ATR buffer, and TP1/TP2 are reward:risk multiples. The signal is rejected if R:R is below the minimum, the spread is too wide, it's outside your sessions or on the weekend, or a signal in the same direction is already open.
 4. **Explanation**: the AI provider chosen in Settings (Claude or Gemini) gets the finished signal and writes 1–3 sentences. It can't change any level.
@@ -55,7 +54,7 @@ Setup: `npm run db:migrate` creates the tables. `npm run scan` runs one scan fro
 | `npm run dev` | Start the app |
 | `npm test` | Unit tests: indicators, pip math, sessions, risk rules, strategies, tracker |
 | `npm run history` | Download real Twelve Data history once into `data/history/` |
-| `npm run backtest:settings -- --preset=daily-sweep` | Backtest a setup or your own settings on that history (no credits) |
+| `npm run backtest:settings -- --preset=intraday-sweep` | Backtest a setup or your own settings on that history (no credits) |
 | `npm run db:migrate` | Create or update the tables in Supabase (reads `DATABASE_URL` from `.env.local`) |
 | `npm run scan` | Run one hourly scan now (Supabase if `DATABASE_URL` is set, else the local database) |
 

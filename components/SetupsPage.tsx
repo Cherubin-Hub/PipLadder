@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { applyPreset, PRESETS, presetMatches, STYLE_NAME, type Preset } from "@/lib/engine/presets";
+import { applyPreset, PRESETS, presetMatches, type Preset } from "@/lib/engine/presets";
 import type { SessionName, Settings, StrategyId } from "@/lib/engine/schema";
 import { Skeleton } from "./Skeleton";
 import { ui } from "@/lib/client/ui";
@@ -12,7 +12,7 @@ interface Meta {
   hosted?: boolean;
 }
 
-const TF_NAME: Record<string, string> = { "1h": "1-hour candles", "4h": "4-hour candles" };
+const TF_NAME: Record<string, string> = { "1h": "1-hour candles" };
 
 const signedR = (x: number) => `${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(2)}R`;
 
@@ -54,7 +54,7 @@ async function putSettings(next: Settings): Promise<Settings> {
 }
 
 /**
- * Recommended setups. Choosing one saves it at once (the same request as Settings' save
+ * The tested setup. Choosing it saves it at once (the same request as Settings' save
  * button), so Settings, the dashboard and the engine all pick it up; Undo puts back what was
  * saved before.
  */
@@ -87,7 +87,7 @@ export function SetupsPage() {
   if (!saved || !meta) {
     return (
       <div className={`${ui.page} max-w-5xl`}>
-        <h1 className={ui.title}>Recommended setups</h1>
+        <h1 className={ui.title}>Setups</h1>
         {loadError ? (
           <div role="alert" className={`${ui.alert} mt-4 max-w-md`}>
             <p className="text-sm text-body">Setups could not be loaded. {loadError}</p>
@@ -145,10 +145,10 @@ export function SetupsPage() {
 
   return (
     <div className={`${ui.page} max-w-5xl`}>
-      <h1 className={ui.title}>Recommended setups</h1>
+      <h1 className={ui.title}>Setups</h1>
       <p className={ui.intro}>
-        Ready-made combinations of strategy, timeframe, trading hours and risk rules, each tested on real prices. Choosing one saves it
-        straight away and updates your Settings; past signals stay in History. To fine-tune any value afterwards, open{" "}
+        The strategy, timeframe, trading hours and risk rules in one step, tested on real prices. Choosing it saves it straight away and
+        updates your Settings; past signals stay in History. To fine-tune any value afterwards, open{" "}
         <Link href="/settings" className={ui.link}>
           Settings
         </Link>
@@ -165,7 +165,7 @@ export function SetupsPage() {
         ) : (
           <span>
             <span className="font-bold">Your own settings</span>
-            <span className="text-muted">, changed in Settings and not one of the setups below</span>
+            <span className="text-muted">, not the setup below</span>
           </span>
         )}
       </div>
@@ -174,15 +174,14 @@ export function SetupsPage() {
         <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-body hover:text-text">How to read the test results</summary>
         <div className="max-w-[75ch] space-y-2 pb-4 text-xs leading-relaxed text-muted">
           <p>
-            Every setup was run through the app&apos;s own rules on past prices for EUR/USD, GBP/USD, USD/JPY and XAU/USD,
-            entering at the close of the signal candle, or at the limit price for setups that wait for a pullback, and paying
-            an estimated spread. Half of each trade closes at TP1, then the stop for the other half moves to entry. Slippage and
+            The setup was run through the app&apos;s own rules on past prices for EUR/USD, GBP/USD, USD/JPY and XAU/USD,
+            entering at the close of the 15-minute candle that confirms the entry, and paying an estimated spread. Half of each trade closes at TP1, then the stop for the other half moves to entry. Slippage and
             commission are not included.
           </p>
           <p>
             <span className="text-body">R</span> is the amount risked on one trade. An average of +0.20R means that, on average, each trade
             returned a fifth of what it risked. <span className="text-body">Won</span> is the share of trades that ended in profit; with
-            targets at 1.5R or more, fewer than half can win and the result can still be positive.{" "}
+            targets at 2R and 3R, fewer than half can win and the result can still be positive.{" "}
             <span className="text-body">Biggest drop</span> is the deepest fall from a high point, the worst losing run you would have sat
             through.
           </p>
@@ -193,7 +192,7 @@ export function SetupsPage() {
         </div>
       </details>
 
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
+      <div className="mt-4 grid gap-4">
         {PRESETS.map((p) => {
           const inUse = presetMatches(p, saved);
           const t = p.backtest;
@@ -206,12 +205,9 @@ export function SetupsPage() {
                 inUse ? "border-entry/70 bg-panel" : "border-rule bg-panel"
               }`}
             >
-              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                <h2 id={headingId} className={ui.cardTitle}>
-                  {p.name}
-                </h2>
-                <span className="rounded-full bg-raised px-2.5 py-0.5 text-xs font-semibold text-muted">{STYLE_NAME[p.style]}</span>
-              </div>
+              <h2 id={headingId} className={ui.cardTitle}>
+                {p.name}
+              </h2>
               <p className="mt-1 text-sm text-muted">{p.summary}</p>
 
               <dl className="mt-4 grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 rounded-lg bg-raised px-3 py-3 text-xs">
@@ -234,7 +230,7 @@ export function SetupsPage() {
                 </dd>
               </dl>
 
-              <p className="mt-4 text-xs leading-relaxed text-body">{p.why}</p>
+              <p className="mt-4 max-w-[80ch] text-xs leading-relaxed text-body">{p.why}</p>
               <p className="mt-2 text-xs leading-relaxed text-body">
                 <span className="text-muted">Best for: </span>
                 {p.bestFor}
@@ -289,7 +285,7 @@ export function SetupsPage() {
             )}
           </>
         ) : (
-          <p className="text-sm text-muted">Choosing a setup saves it at once. You can undo it here.</p>
+          <p className="text-sm text-muted">Choosing the setup saves it at once. You can undo it here.</p>
         )}
       </div>
     </div>
@@ -308,8 +304,8 @@ function SetupsSkeleton() {
       </div>
       <Skeleton className="mt-5 h-12 w-full rounded-xl" />
       <Skeleton className="mt-3 h-11 w-full rounded-xl" />
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
-        {[0, 1].map((i) => (
+      <div className="mt-4 grid gap-4">
+        {[0].map((i) => (
           <div key={i} className="rounded-xl border border-rule bg-panel p-4 sm:p-5">
             <Skeleton className="h-4 w-40" />
             <Skeleton className="mt-2 h-3 w-4/5" />

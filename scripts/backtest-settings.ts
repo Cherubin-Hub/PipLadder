@@ -4,10 +4,10 @@
  * credits: it only reads data/history/ (run `npm run history` once to download it).
  *
  *   npm run backtest:settings -- --buffer=1 --rr1=1.5 --rr2=2.5 --minrr=1.5
- *   npm run backtest:settings -- --preset=daily-sweep  # a setup from the Setups page
+ *   npm run backtest:settings -- --preset=intraday-sweep  # the setup from the Setups page
  *
  * Options (leave any out to keep the default; with --preset, the preset is the starting point):
- *   --preset=<id>   one of the ids in lib/engine/presets.ts (intraday-sweep or daily-sweep)
+ *   --preset=<id>   an id from lib/engine/presets.ts (now only intraday-sweep)
  *   --tf=15min|1h|4h|1day   --pairs=EUR/USD,XAU/USD
  *   --sessions=asia,london,newyork,overlap   --weekend=on|off
  *   --atr=14  --buffer=1.5  --rr1=2  --rr2=3  --minrr=2  --spread=10  --expire=48

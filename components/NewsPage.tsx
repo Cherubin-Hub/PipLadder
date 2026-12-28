@@ -356,9 +356,9 @@ function Guide() {
         </div>
       </div>
 
-      <h3 className="mt-5 text-sm font-bold text-text">Does pausing around news help these setups?</h3>
+      <h3 className="mt-5 text-sm font-bold text-text">Does pausing around news help this setup?</h3>
       <p className="mt-2 max-w-[75ch] text-sm leading-relaxed text-body">
-        Not proven. We tested pausing from 30 minutes before to 60 minutes after, up to April 2025. The Daily high/low sweep stayed at about 0R a trade (289 trades without the pause, 274 with it). The 1h sweep lost a little less: 0.07R a trade instead of 0.11R (140 trades instead of 171), a difference small enough to be luck. The test can&apos;t show worse fills at the release, which is the main reason to pause.
+        Not proven. We tested pausing from 30 minutes before to 60 minutes after, up to April 2025. The 1h Liquidity sweep lost a little less: 0.07R a trade instead of 0.11R (140 trades instead of 171), a difference small enough to be luck. The test can&apos;t show worse fills at the release, which is the main reason to pause.
       </p>
     </details>
   );

@@ -1,4 +1,5 @@
 import type { Signal } from "./schema";
+import { TF_SECONDS } from "./types";
 
 /**
  * Outcome rules (kept deliberately simple and conservative):
@@ -30,6 +31,19 @@ export interface PriceRange {
   start?: number;
 }
 
+/** True when the candle opening at `barTime` came after the signal's own trigger candle, whatever timeframe either is on. */
+export const afterTrigger = (sig: Signal, barTime: number): boolean => barTime >= sig.bar_time + TF_SECONDS[sig.timeframe];
+
+/**
+ * How many of the signal's OWN candles this closed bar completes, so a trade keeps its time limit
+ * when the chart timeframe changes: four 1h bars count as one candle of a 4h signal.
+ */
+function barsCounted(sig: Signal, r: PriceRange): number {
+  if (r.start === undefined) return 1;
+  const tfSec = TF_SECONDS[sig.timeframe];
+  return Math.floor((r.time - sig.bar_time) / tfSec) - Math.floor((r.start - sig.bar_time) / tfSec);
+}
+
 export function updateSignal(sig: Signal, r: PriceRange, expiryBars: number): Signal | null {
   if (!sig.active) return null;
   // Filled or cancelled by 15-minute candles only (lib/engine/confirm.ts).
@@ -59,7 +73,7 @@ export function updateSignal(sig: Signal, r: PriceRange, expiryBars: number): Si
     s.filled_at = at;
     if (reachedDown(s.stop_loss)) return close(s, "sl", -1, at);
     if (closeAtUntil && pastUntil) return close(s, "expired", round2(rAt(r.close)), at);
-    if (r.isBarClose) s.bars_open += 1;
+    if (r.isBarClose) s.bars_open += barsCounted(s, r);
     return s;
   }
 
@@ -81,9 +95,9 @@ export function updateSignal(sig: Signal, r: PriceRange, expiryBars: number): Si
       if (s.status === "open") return close(s, "expired", round2(rAt(r.close)), at);
       if (s.status === "tp1") return close(s, "tp1", splitR(r.close), at);
     }
-    if (r.isBarClose) s.bars_open += 1;
+    if (r.isBarClose) s.bars_open += barsCounted(s, r);
   } else if (r.isBarClose) {
-    s.bars_open += 1;
+    s.bars_open += barsCounted(s, r);
     if (s.bars_open >= expiryBars) {
       if (s.status === "open") return close(s, "expired", round2(rAt(r.close)), at);
       if (s.status === "tp1") return close(s, "tp1", splitR(r.close), at);

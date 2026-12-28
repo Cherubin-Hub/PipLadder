@@ -4,7 +4,7 @@ import { CONFIRM_SECONDS, confirmFrom, coveredByConfirm, needsConfirmBars, repla
 import { evaluate } from "../engine/evaluate";
 import type { NewsEvent } from "../engine/news";
 import type { Settings, Signal } from "../engine/schema";
-import { computeStats, updateSignal } from "../engine/tracker";
+import { afterTrigger, computeStats, updateSignal } from "../engine/tracker";
 import { TF_SECONDS, type Candle } from "../engine/types";
 import { DemoFeed } from "../market/demo";
 import type { Feed } from "../market/feed";
@@ -298,7 +298,7 @@ class Engine {
   private track(pair: string, r: Parameters<typeof updateSignal>[1]) {
     for (const sig of this.active.filter((a) => a.pair === pair)) {
       // Never evaluate a signal against its own trigger bar.
-      if (r.isBarClose && r.time <= sig.bar_time + TF_SECONDS[sig.timeframe]) continue;
+      if (r.isBarClose && !afterTrigger(sig, r.start ?? r.time)) continue;
       // Waiting for, or just past, a 15-minute confirmation: 15-minute candles track it.
       if (r.isBarClose && coveredByConfirm(sig, r.start ?? r.time)) continue;
       const next = updateSignal(sig, r, this.settings.risk.expiryBars);

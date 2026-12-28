@@ -29,14 +29,14 @@ describe("recommended setups", () => {
 
   it("keeps pairs, price data, credits and AI settings", () => {
     const mine: Settings = { ...DEFAULT_SETTINGS, pairs: ["EUR/JPY", "XAU/USD"], dataSource: "demo", creditsPerDay: 50, aiNotes: false, aiProvider: "gemini" };
-    const s = applyPreset(mine, presetById("daily-sweep")!);
+    const s = applyPreset(mine, presetById("intraday-sweep")!);
     expect(s.pairs).toEqual(["EUR/JPY", "XAU/USD"]);
     expect(s.dataSource).toBe("demo");
     expect(s.creditsPerDay).toBe(50);
     expect(s.aiNotes).toBe(false);
     expect(s.aiProvider).toBe("gemini");
     expect(s.strategy).toBe("liquidity-sweep");
-    expect(s.timeframe).toBe("4h");
+    expect(s.timeframe).toBe("1h");
   });
 
   it("resets the chosen strategy's parameters and turns the weekend block on", () => {
@@ -45,7 +45,7 @@ describe("recommended setups", () => {
       blockWeekend: false,
       params: { "liquidity-sweep": { ...DEFAULT_SETTINGS.params["liquidity-sweep"], swingStrength: 7 } },
     };
-    const s = applyPreset(mine, presetById("daily-sweep")!);
+    const s = applyPreset(mine, presetById("intraday-sweep")!);
     expect(s.params["liquidity-sweep"].swingStrength).toBe(DEFAULT_SETTINGS.params["liquidity-sweep"].swingStrength);
     expect(s.blockWeekend).toBe(true);
   });
@@ -79,8 +79,8 @@ describe("recommended setups", () => {
     expect(presetMatches(p, { ...s, params: { "liquidity-sweep": { ...s.params["liquidity-sweep"], swingStrength: 3 } } })).toBe(false);
   });
 
-  it("new installs start with the Daily high/low sweep", () => {
-    expect(PRESETS.filter((q) => presetMatches(q, STARTING_SETTINGS)).map((q) => q.id)).toEqual(["daily-sweep"]);
+  it("new installs start with the 1h Liquidity sweep", () => {
+    expect(PRESETS.filter((q) => presetMatches(q, STARTING_SETTINGS)).map((q) => q.id)).toEqual(["intraday-sweep"]);
   });
 
   it("keeps the rest of the settings saved with a removed strategy, and still loads its signals", () => {

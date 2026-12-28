@@ -34,7 +34,7 @@ const SESSION_LABEL: Record<SessionName, string> = {
 const SESSION_TIP: Record<SessionName, TipCopy> = {
   asia: {
     text: "Allows signals when a candle closes during Tokyo business hours (09:00–18:00 JST). Moves are often calmer, with JPY pairs and gold most active.",
-    effect: "On: more signals around the clock (used by 4-hour and daily setups). Off: skips Asia hours.",
+    effect: "On: more signals around the clock (useful on 4-hour and daily charts). Off: skips Asia hours.",
   },
   london: {
     text: "Allows signals when a candle closes during London hours (07:00–16:00 Europe/London, DST-aware). Usually the busiest stretch for EUR and GBP pairs.",
@@ -411,9 +411,9 @@ export function SettingsForm() {
             Saved setup: <span className="font-bold text-text">{savedSetup.name}</span>.{" "}
           </>
         ) : (
-          <>Saved settings: your own, not one of the recommended setups. </>
+          <>Saved settings: your own, not the tested setup. </>
         )}
-        To switch strategies or setups, open{" "}
+        To go back to the tested setup, open{" "}
         <Link href="/setups" className={ui.link}>
           Setups
         </Link>

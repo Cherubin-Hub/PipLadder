@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Signal } from "@/lib/engine/schema";
 import { nyCloseAfter } from "@/lib/engine/sessions";
-import { computeStats, updateSignal } from "@/lib/engine/tracker";
+import { afterTrigger, computeStats, updateSignal } from "@/lib/engine/tracker";
 import { aggregate, trendBias } from "@/lib/engine/trend";
 import type { Candle } from "@/lib/engine/types";
 
@@ -95,5 +95,36 @@ describe("pending limit orders", () => {
       { ...base, id: "d" },
     ]);
     expect([st.total, st.closed, st.wins, st.cancelled, st.pending, st.avgR]).toEqual([3, 2, 1, 1, 1, 1]);
+  });
+});
+
+describe("a 4h trade followed on 1h candles after the timeframe changes", () => {
+  const T = sec("2026-12-28T00:00:00Z"); // the 4h trigger candle: 00:00 to 04:00
+  const trade: Signal = {
+    id: "x", pair: "EUR/USD", timeframe: "4h", strategy: "liquidity-sweep", setup: "pd-sweep", direction: "BUY",
+    entry: 1.1, stop_loss: 1.09, take_profit_1: 1.115, take_profit_2: 1.125, rr_ratio: 1.5, atr: 0.002,
+    session: "london", confidence_score: 0.6, confidence_reason: "", reason_source: "template", indicators: {},
+    created_at: "2026-12-28T04:00:00.000Z", bar_time: T, status: "open", active: true, closed_at: null,
+    result_r: null, scoring: "half", bars_open: 0, feed: "twelvedata", order: "market", valid_until: null,
+    close_at_valid_until: true, filled_at: null, setup_key: null,
+  };
+  const run = (hours: number, tfHours: number, s: Signal = trade) => {
+    for (let start = T + 4 * 3600; start < T + (4 + hours) * 3600 && s.active; start += tfHours * 3600) {
+      s = updateSignal(s, { high: 1.101, low: 1.099, close: 1.1, time: start + tfHours * 3600, start, isBarClose: true }, 48) ?? s;
+    }
+    return s;
+  };
+  it("leaves out 1h candles inside its own trigger candle", () => {
+    expect([1, 2, 3, 4].map((h) => afterTrigger(trade, T + h * 3600))).toEqual([false, false, false, true]);
+  });
+  it("counts four 1h candles as one 4h candle, so it still expires after 48 of them", () => {
+    expect(run(48, 1)).toMatchObject({ active: true, bars_open: 12 });
+    expect(run(47 * 4, 1)).toMatchObject({ active: true, bars_open: 47 });
+    expect(run(48 * 4, 1).status).toBe("expired");
+  });
+  it("counts the same as before on its own timeframe, also after a clock change moves 4h candles by an hour", () => {
+    expect(run(48, 4).bars_open).toBe(12);
+    const start = T + 7 * 3600;
+    expect(updateSignal(trade, { high: 1.101, low: 1.099, close: 1.1, time: start + 14400, start, isBarClose: true }, 48)?.bars_open).toBe(1);
   });
 });

@@ -6,8 +6,7 @@ import type { Timeframe } from "./types";
  * one sets the strategy (with its default parameters plus any listed changes), timeframe,
  * sessions, weekend rule and risk rules. Pairs, price data, credits and AI settings are left
  * alone. The shapes follow common practice in trading guides (stop beyond the structure with an
- * ATR buffer, targets at fixed multiples of the risk, London/New York hours for intraday, 4-hour
- * candles for swing trades). The numbers come from `npm run backtest:settings -- --preset=<id>`
+ * ATR buffer, targets at fixed multiples of the risk, London/New York hours). The numbers come from `npm run backtest:settings -- --preset=<id>`
  * on real Twelve Data history and should be re-run and updated together with any change here.
  */
 
@@ -25,18 +24,9 @@ export interface PresetBacktest {
   halves: [number, number];
 }
 
-export type PresetStyle = "intraday" | "swing";
-
-export const STYLE_NAME: Record<PresetStyle, string> = {
-  intraday: "Intraday",
-  swing: "Swing",
-};
-
 export interface Preset {
   id: string;
   name: string;
-  /** How long trades usually last: hours (intraday) or days (swing). */
-  style: PresetStyle;
   /** One line: what the setup is. */
   summary: string;
   /** Why it is shaped this way and what it gives up. */
@@ -53,13 +43,9 @@ export interface Preset {
   backtest: PresetBacktest;
 }
 
-const CLOSE_TO_STRUCTURE: RiskSettings = { atrPeriod: 14, atrBuffer: 1, rr1: 1.5, rr2: 2.5, minRR: 1.5, maxSpreadPctOfRisk: 10, expiryBars: 48 };
-const ALL_SESSIONS: SessionName[] = ["asia", "london", "newyork", "overlap"];
-
 export const PRESETS: Preset[] = [
   {
     id: "intraday-sweep",
-    style: "intraday",
     name: "1h Liquidity sweep (4h trend, 15min entry)",
     summary: "4h direction, 1h sweep and structure break, then a 15-minute rejection at the 50% pullback. Targets at 1:2 and 1:3.",
     why:
@@ -88,32 +74,6 @@ export const PRESETS: Preset[] = [
     },
     risk: { atrPeriod: 14, atrBuffer: 0.1, rr1: 2, rr2: 3, minRR: 2, maxSpreadPctOfRisk: 10, expiryBars: 48 },
     backtest: { period: "Nov 2020 to Dec 2026", trades: 217, winRate: 0.3, avgR: -0.12, maxDrawdownR: 33.9, halves: [-0.03, -0.21] },
-  },
-  {
-    id: "daily-sweep",
-    style: "swing",
-    name: "Daily high/low sweep",
-    summary: "Previous day high/low sweeps on 4-hour candles with the daily trend. Gives a limit entry, so there is time to place the order.",
-    why:
-      "Waits for a 4-hour candle to poke past yesterday's high or low and close back inside, trading only in the direction of the daily EMA 20/50 trend. The entry is a limit order at the middle of that candle; if price does not come back to it within 24 hours, or reaches TP1 first, the order is cancelled. All sessions stay on because 4-hour candles close around the clock, and every parameter can be tuned in Settings. Over six years it broke even after spread: gold and GBP/USD made a little (+0.08R each), EUR/USD (−0.06R) and USD/JPY (−0.13R) lost. The same rules entering at the candle close made +0.06R per trade over 773 trades, because a limit misses the moves that never come back.",
-    bestFor: "People who can't watch the chart all day and prefer to place a limit order. Practise on a demo account.",
-    strategy: "liquidity-sweep",
-    timeframe: "4h",
-    sessions: ALL_SESSIONS,
-    params: {
-      usePd: true,
-      usePw: false,
-      useAsia: false,
-      useEq: false,
-      useSwing: false,
-      reclaimBars: 1,
-      maxBreachAtr: 1.0,
-      useTrendFilter: true,
-      useFibLimit: true,
-      limitExpiryBars: 6,
-    },
-    risk: CLOSE_TO_STRUCTURE,
-    backtest: { period: "Dec 2020 to Dec 2026", trades: 392, winRate: 0.41, avgR: -0.01, maxDrawdownR: 24.1, halves: [0.03, -0.05] },
   },
 ];
 
@@ -152,5 +112,5 @@ export function presetMatches(p: Preset, s: Settings): boolean {
   );
 }
 
-/** Used until someone saves their own settings: the Daily high/low sweep. */
-export const STARTING_SETTINGS: Settings = applyPreset(DEFAULT_SETTINGS, presetById("daily-sweep")!);
+/** Used until someone saves their own settings: the 1h Liquidity sweep. */
+export const STARTING_SETTINGS: Settings = applyPreset(DEFAULT_SETTINGS, presetById("intraday-sweep")!);
